@@ -9,6 +9,7 @@ import {
   schoolEmail,
   todayIst,
 } from "@/lib/uss/school";
+import { SCHOOL_ROSTER } from "@/lib/uss/roster";
 import type {
   AdminOverview,
   Announcement,
@@ -240,6 +241,47 @@ async function nextStudentUsername(sql: Sql, fullName: string, className: string
   throw new Error("Could not make a username. Try a shorter class.");
 }
 
+let rosterReady: Promise<void> | null = null;
+
+async function seedSchoolRoster(sql: Sql) {
+  await ensureClassColumn(sql);
+  const existing = await sql<{ full_name: string; class_name: string }>`
+    select full_name, class_name from profiles where role = 'STUDENT'
+  `;
+  const have = new Set(existing.map((row) => `${row.full_name}|${row.class_name}`));
+  for (const student of SCHOOL_ROSTER) {
+    if (have.has(`${student.fullName}|${student.className}`)) continue;
+    const id = crypto.randomUUID();
+    const username = await nextStudentUsername(sql, student.fullName, student.className);
+    const email = schoolEmail(username);
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+      values (${id}, ${student.fullName}, ${email}, true, now(), now())
+    `;
+    await upsertCredential(sql, id, STUDENT_PASSWORD);
+    await sql`
+      insert into profiles (user_id, role, username, full_name, class_name, medium)
+      values (${id}, 'STUDENT', ${username}, ${student.fullName}, ${student.className}, 'en')
+    `;
+    have.add(`${student.fullName}|${student.className}`);
+  }
+  await sql`
+    update application_settings
+    set school_name = 'D.U.H.S.S. THOOTHA'
+    where id = 1 and school_name = 'USS Daily Training — Class 7'
+  `;
+}
+
+function ensureRoster(sql: Sql) {
+  if (!rosterReady) {
+    rosterReady = seedSchoolRoster(sql).catch((error) => {
+      rosterReady = null;
+      throw error;
+    });
+  }
+  return rosterReady;
+}
+
 async function hashSecret(password: string): Promise<string> {
   const { hashPassword } = await import("@better-auth/utils/password");
   return hashPassword(password);
@@ -443,6 +485,7 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
 
 export const getSchoolMeta = createServerFn({ method: "GET" }).handler(async (): Promise<SchoolMeta> => {
   const sql = await getSql();
+  await ensureRoster(sql);
   const rows = await sql<{ school_name: string; has_admin: boolean }>`
     select s.school_name,
            exists(select 1 from profiles where role = 'ADMIN') as has_admin
@@ -515,7 +558,7 @@ export const listPeople = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<Person[]> => {
     const sql = await getSql();
-    await ensureClassColumn(sql);
+    await ensureRoster(sql);
     await requireActive(sql, context.userId, ["ADMIN"]);
     const people = await sql<ProfileRow>`
       select user_id, role, username, full_name, class_name, medium, active
@@ -544,6 +587,7 @@ export const listPeople = createServerFn({ method: "GET" })
 
 export const listStudentLogins = createServerFn({ method: "GET" }).handler(async (): Promise<StudentLogin[]> => {
   const sql = await getSql();
+  await ensureRoster(sql);
   await ensureClassColumn(sql);
   const rows = await sql<{ username: string; full_name: string; class_name: string }>`
     select username, full_name, class_name
