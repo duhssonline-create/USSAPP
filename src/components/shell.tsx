@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getDesk, setMyMedium } from "@/lib/uss/api";
+import { Button, Field, TextInput } from "@/components/ui";
+import { changeMyPassword, getDesk, setMyMedium } from "@/lib/uss/api";
 import { deskPath } from "@/lib/uss/types";
 import type { Medium, Profile, Role, SessionDesk } from "@/lib/uss/types";
 
@@ -151,6 +152,7 @@ export function Shell({
                 ))}
               </div>
             ) : null}
+            {profile.role === "STUDENT" ? <ChangePasswordButton /> : null}
             <UserButton />
           </div>
         </div>
@@ -187,5 +189,80 @@ export function Shell({
       ) : null}
       <main className="mx-auto w-full max-w-5xl px-4 py-6">{children({ profile, schoolName: desk.schoolName })}</main>
     </div>
+  );
+}
+
+function ChangePasswordButton() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setError(null);
+    setSaved(false);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-sm font-medium text-on-navy underline-offset-4 opacity-80 hover:underline"
+      >
+        Change password
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 px-4">
+          <form
+            className="w-full max-w-md space-y-3 rounded-lg border border-line bg-card p-5 text-ink"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSaved(false);
+              if (next !== again) {
+                setError("The new passwords do not match.");
+                return;
+              }
+              setBusy(true);
+              setError(null);
+              changeMyPassword({ data: { current, next } })
+                .then(() => {
+                  setCurrent("");
+                  setNext("");
+                  setAgain("");
+                  setSaved(true);
+                })
+                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not change the password."))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <h2 className="text-lg font-semibold text-navy">Change password</h2>
+            <Field label="Current password">
+              <TextInput type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+            </Field>
+            <Field label="New password" hint="At least 8 characters.">
+              <TextInput type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
+            </Field>
+            <Field label="New password again">
+              <TextInput type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" required />
+            </Field>
+            {error ? <p className="text-sm text-bad">{error}</p> : null}
+            {saved ? <p className="text-sm text-good">Password changed. Use it the next time you sign in.</p> : null}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Save password"}
+              </Button>
+              <Button type="button" variant="secondary" onClick={close}>
+                Close
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+    </>
   );
 }
