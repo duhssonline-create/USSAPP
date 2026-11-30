@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Source Sans 3", "Noto Sans Malayalam", ui-sans-serif, system-ui, sans-serif;
+  --font-ml: "Noto Sans Malayalam", "Source Sans 3", ui-sans-serif, sans-serif;
+  --color-paper: #f3f6fa;
+  --color-ink: #122033;
+  --color-muted: #5c6d82;
+  --color-line: #d5e0ec;
+  --color-navy: #0e2a4a;
+  --color-navy-2: #1a4574;
+  --color-sky: #e5f0fa;
+  --color-sky-2: #2f6fad;
+  --color-card: #ffffff;
+  --color-on-navy: #f4f7fb;
+  --color-good: #1c6b45;
+  --color-bad: #9c3b3b;
+  --color-warn: #8a5a12;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    line-height: 1.5;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-sky-2);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .font-ml {
+    font-family: var(--font-ml);
+    line-height: 1.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header, nav, .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
