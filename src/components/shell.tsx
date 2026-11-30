@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
+import { signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { Button, Field, TextInput } from "@/components/ui";
 import { changeMyPassword, getDesk, setMyMedium } from "@/lib/uss/api";
@@ -85,7 +86,8 @@ export function Shell({
             Administrator entrance
           </Link>
         ) : null}
-        <div className="mt-6">
+        <div className="mt-6 flex items-center gap-3">
+          <LogoutButton />
           <UserButton />
         </div>
       </main>
@@ -97,7 +99,8 @@ export function Shell({
       <main className="mx-auto max-w-lg px-4 py-16">
         <h1 className="text-2xl font-semibold text-navy">Account inactive</h1>
         <p className="mt-2 text-sm text-muted">Ask the administrator to restore this account.</p>
-        <div className="mt-6">
+        <div className="mt-6 flex items-center gap-3">
+          <LogoutButton />
           <UserButton />
         </div>
       </main>
@@ -153,6 +156,7 @@ export function Shell({
               </div>
             ) : null}
             {profile.role === "STUDENT" ? <ChangePasswordButton /> : null}
+            <LogoutButton />
             <UserButton />
           </div>
         </div>
@@ -192,9 +196,25 @@ export function Shell({
   );
 }
 
+function LogoutButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void signOut("/").catch(() => setBusy(false));
+      }}
+      className="text-sm font-medium text-on-navy underline-offset-4 opacity-80 hover:underline disabled:opacity-50"
+    >
+      {busy ? "Signing out…" : "Logout"}
+    </button>
+  );
+}
+
 function ChangePasswordButton() {
   const [open, setOpen] = useState(false);
-  const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -229,9 +249,8 @@ function ChangePasswordButton() {
               }
               setBusy(true);
               setError(null);
-              changeMyPassword({ data: { current, next } })
+              changeMyPassword({ data: { next } })
                 .then(() => {
-                  setCurrent("");
                   setNext("");
                   setAgain("");
                   setSaved(true);
@@ -241,9 +260,6 @@ function ChangePasswordButton() {
             }}
           >
             <h2 className="text-lg font-semibold text-navy">Change password</h2>
-            <Field label="Current password">
-              <TextInput type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-            </Field>
             <Field label="New password" hint="At least 8 characters.">
               <TextInput type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
             </Field>

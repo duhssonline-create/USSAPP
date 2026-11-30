@@ -556,26 +556,14 @@ export const setMyMedium = createServerFn({ method: "POST" })
 
 export const changeMyPassword = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { current: string; next: string }) => {
-    const current = String(input?.current ?? "");
+  .validator((input: { next: string }) => {
     const next = String(input?.next ?? "");
-    if (!current) throw new Error("Enter your current password.");
     assertPassword(next);
-    if (current === next) throw new Error("Choose a different password.");
-    return { current, next };
+    return { next };
   })
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     const me = await requireActive(sql, context.userId, ["STUDENT"]);
-    const rows = await sql<{ password: string | null }>`
-      select password from "account"
-      where "userId" = ${context.userId} and "providerId" = 'credential'
-      limit 1
-    `;
-    const hash = rows[0]?.password;
-    if (!hash) throw new Error("This account has no school password yet.");
-    const { verifyPassword } = await import("@better-auth/utils/password");
-    if (!(await verifyPassword(hash, data.current))) throw new Error("The current password is not correct.");
     await upsertCredential(sql, context.userId, data.next);
     await audit(sql, context.userId, "change_password", "profile", me.user_id, me.username);
     return { ok: true };
