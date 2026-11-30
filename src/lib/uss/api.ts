@@ -554,6 +554,33 @@ export const setMyMedium = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const changeMyPassword = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { current: string; next: string }) => {
+    const current = String(input?.current ?? "");
+    const next = String(input?.next ?? "");
+    if (!current) throw new Error("Enter your current password.");
+    assertPassword(next);
+    if (current === next) throw new Error("Choose a different password.");
+    return { current, next };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const me = await requireActive(sql, context.userId, ["STUDENT"]);
+    const rows = await sql<{ password: string | null }>`
+      select password from "account"
+      where "userId" = ${context.userId} and "providerId" = 'credential'
+      limit 1
+    `;
+    const hash = rows[0]?.password;
+    if (!hash) throw new Error("This account has no school password yet.");
+    const { verifyPassword } = await import("@better-auth/utils/password");
+    if (!(await verifyPassword(hash, data.current))) throw new Error("The current password is not correct.");
+    await upsertCredential(sql, context.userId, data.next);
+    await audit(sql, context.userId, "change_password", "profile", me.user_id, me.username);
+    return { ok: true };
+  });
+
 export const listPeople = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<Person[]> => {
@@ -1471,7 +1498,6 @@ export const getStudentHome = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<StudentHome> => {
     const sql = await getSql();
     const me = await requireActive(sql, context.userId, ["STUDENT"]);
-    const settings = await readSettings(sql);
     const today = todayIst();
     const from = addDays(today, -21);
     const to = addDays(today, 14);
@@ -1505,31 +1531,6 @@ export const getStudentHome = createServerFn({ method: "GET" })
     `;
     let leaderboard: StudentHome["leaderboard"] = null;
     let myRank: number | null = null;
-    if (settings.leaderboardEnabled) {
-      const board = await sql<{ name: string; exams: number; percentage: unknown }>`
-        select p.full_name as name, count(r.id)::int as exams, avg(r.percentage) as percentage
-        from results r
-        join profiles p on p.user_id = r.student_user_id
-        where p.active = true
-        group by p.user_id, p.full_name
-        order by avg(r.percentage) desc, count(r.id) desc
-        limit 15
-      `;
-      leaderboard = board.map((row, index) => ({
-        rank: index + 1,
-        name: row.name,
-        exams: row.exams,
-        percentage: round2(asNum(row.percentage)),
-      }));
-      const rank = await sql<{ rank: number }>`
-        with scores as (
-          select student_user_id, avg(percentage) as avg_pct from results group by student_user_id
-        )
-        select (select count(*)::int from scores s2 where s2.avg_pct > s.avg_pct) + 1 as rank
-        from scores s where s.student_user_id = ${me.user_id}
-      `;
-      myRank = rank[0]?.rank ?? null;
-    }
     return {
       cards: exams.map((e) => {
         const startsAt = asIso(e.starts_at);
@@ -1859,7 +1860,7 @@ export const getResult = createServerFn({ method: "POST" })
     const now = new Date();
     const reveal = canReveal(exam.reveal, asIso(exam.ends_at), true, now);
     const settings = await readSettings(sql);
-    const showRank = settings.leaderboardEnabled;
+    const showRank = settings.leaderboardEnabled && me.role !== "STUDENT";
     const questions = await sql<{
       id: string;
       sort_order: number;

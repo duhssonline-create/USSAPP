@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/shell";
-import { Badge, EmptyNote, PageIntro, Stat } from "@/components/ui";
-import { getStudentHome } from "@/lib/uss/api";
+import { Badge, Button, EmptyNote, Field, PageIntro, Stat, TextInput } from "@/components/ui";
+import { changeMyPassword, getStudentHome } from "@/lib/uss/api";
 import { formatDay, formatWhen } from "@/lib/uss/school";
 import type { StudentHome } from "@/lib/uss/types";
 
@@ -100,26 +100,59 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
               </Link>
             ))}
           </section>
-          {home.leaderboard ? (
-            <section>
-              <h2 className="text-lg font-semibold text-navy">
-                Leaderboard {home.myRank ? <span className="text-base font-medium text-muted">· your rank {home.myRank}</span> : null}
-              </h2>
-              <ol className="mt-2 divide-y divide-line rounded-lg border border-line bg-card">
-                {home.leaderboard.map((row) => (
-                  <li key={row.rank} className="flex items-center justify-between px-4 py-3 text-sm">
-                    <span>
-                      <span className="mr-3 font-semibold text-sky-2 tabular-nums">{row.rank}</span>
-                      {row.name}
-                    </span>
-                    <span className="font-semibold text-navy tabular-nums">{row.percentage}%</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
         </div>
       ) : null}
+      <PasswordCard />
     </div>
+  );
+}
+
+function PasswordCard() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <form
+      className="mt-6 max-w-md space-y-3 rounded-lg border border-line bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setSaved(false);
+        if (next !== again) {
+          setError("The new passwords do not match.");
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        changeMyPassword({ data: { current, next } })
+          .then(() => {
+            setCurrent("");
+            setNext("");
+            setAgain("");
+            setSaved(true);
+          })
+          .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not change the password."))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <h2 className="text-lg font-semibold text-navy">Change password</h2>
+      <Field label="Current password">
+        <TextInput type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+      </Field>
+      <Field label="New password" hint="At least 8 characters.">
+        <TextInput type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
+      </Field>
+      <Field label="New password again">
+        <TextInput type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" required />
+      </Field>
+      {error ? <p className="text-sm text-bad">{error}</p> : null}
+      {saved ? <p className="text-sm text-good">Password changed. Use it the next time you sign in.</p> : null}
+      <Button type="submit" disabled={busy}>
+        {busy ? "Saving…" : "Save password"}
+      </Button>
+    </form>
   );
 }

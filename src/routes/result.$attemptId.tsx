@@ -47,11 +47,13 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           Back
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${role === "STUDENT" ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
         <Stat label="Marks" value={`${result.marks}/${result.maxMarks}`} />
         <Stat label="Percentage" value={`${result.percentage}%`} />
         <Stat label="Correct" value={String(result.correct)} />
-        <Stat label="Rank" value={result.rank ? `${result.rank}/${result.cohort}` : "—"} />
+        {role === "STUDENT" ? null : (
+          <Stat label="Rank" value={result.rank ? `${result.rank}/${result.cohort}` : "—"} />
+        )}
       </div>
       <div className="grid grid-cols-3 gap-3 text-center text-sm">
         <p className="rounded-md bg-card px-2 py-3 text-bad">Incorrect {result.incorrect}</p>
