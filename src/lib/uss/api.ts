@@ -244,6 +244,17 @@ async function nextStudentUsername(sql: Sql, fullName: string, className: string
 
 let purgedFor: string | null = null;
 let rosterReady: Promise<void> | null = null;
+let teacherReady: Promise<void> | null = null;
+
+function ensureTeacher(sql: Sql) {
+  if (!teacherReady) {
+    teacherReady = ensureSharedTeacher(sql).catch((error) => {
+      teacherReady = null;
+      throw error;
+    });
+  }
+  return teacherReady;
+}
 
 async function purgeEndedQuestions(sql: Sql) {
   const today = todayIst();
@@ -302,19 +313,31 @@ async function seedSchoolRoster(sql: Sql) {
 }
 
 async function ensureSharedTeacher(sql: Sql) {
+  const email = schoolEmail("teacher");
   const found = await sql<{ user_id: string }>`
-    select user_id from profiles where username = 'teacher' and role = 'TEACHER' limit 1
+    select user_id from profiles where username = 'teacher' limit 1
   `;
-  let userId = found[0]?.user_id;
+  let userId = found[0]?.user_id ?? null;
   if (!userId) {
-    userId = crypto.randomUUID();
+    const existingUser = await sql<{ id: string }>`select id from "user" where email = ${email} limit 1`;
+    userId = existingUser[0]?.id ?? crypto.randomUUID();
+    if (!existingUser[0]) {
+      await sql`
+        insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+        values (${userId}, 'Teacher', ${email}, true, now(), now())
+      `;
+    }
     await sql`
-      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
-      values (${userId}, 'Teacher', ${schoolEmail("teacher")}, true, now(), now())
+      insert into profiles (user_id, role, username, full_name, class_name, medium, active)
+      values (${userId}, 'TEACHER', 'teacher', 'Teacher', '', 'en', true)
+      on conflict (user_id) do update
+      set role = 'TEACHER', username = 'teacher', full_name = 'Teacher', active = true
     `;
+  } else {
     await sql`
-      insert into profiles (user_id, role, username, full_name, class_name, medium)
-      values (${userId}, 'TEACHER', 'teacher', 'Teacher', '', 'en')
+      update profiles
+      set role = 'TEACHER', full_name = 'Teacher', active = true
+      where user_id = ${userId}
     `;
   }
   await upsertCredential(sql, userId, "99999999");
@@ -538,7 +561,8 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
 
 export const getSchoolMeta = createServerFn({ method: "GET" }).handler(async (): Promise<SchoolMeta> => {
   const sql = await getSql();
-  await ensureRoster(sql);
+  await ensureRoster(sql).catch(() => undefined);
+  await ensureTeacher(sql);
   await purgeEndedQuestions(sql);
   const rows = await sql<{ school_name: string; has_admin: boolean }>`
     select s.school_name,

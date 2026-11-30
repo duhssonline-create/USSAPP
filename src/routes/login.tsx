@@ -27,7 +27,7 @@ const COPY: Record<Portal, { title: string; lede: string }> = {
   },
   teacher: {
     title: "Teacher Login",
-    lede: "Choose Teacher. The password is 99999999. Then pick the subject.",
+    lede: "",
   },
   admin: {
     title: "Administrator entrance",
@@ -42,8 +42,10 @@ function LoginPage() {
   const [hasAdmin, setHasAdmin] = useState(true);
   const [schoolName, setSchoolName] = useState("D.U.H.S.S. THOOTHA");
   const [mode, setMode] = useState<"sign-in" | "setup">("sign-in");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState(portal === "student" ? "password" : "");
+  const [username, setUsername] = useState(portal === "teacher" ? "teacher" : "");
+  const [password, setPassword] = useState(
+    portal === "teacher" ? "99999999" : portal === "student" ? "password" : "",
+  );
   const [students, setStudents] = useState<StudentLogin[]>([]);
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -148,11 +150,11 @@ function LoginPage() {
       <main className="mx-auto max-w-lg px-4 py-8">
         <p className="text-xs font-semibold tracking-[0.16em] text-sky-2 uppercase">{portal}</p>
         <h1 className="mt-2 text-3xl font-semibold text-navy">{copy.title}</h1>
-        <p className="mt-2 text-sm text-muted">{copy.lede}</p>
+        {copy.lede ? <p className="mt-2 text-sm text-muted">{copy.lede}</p> : null}
 
         {isPending ? <div className="mt-8 h-40 animate-pulse rounded-lg bg-card" /> : null}
 
-        {!isPending && role ? (
+        {!isPending && role && portal !== "teacher" ? (
           <div className="mt-8 rounded-lg border border-line bg-card p-5">
             <p className="text-sm text-muted">You are already signed in.</p>
             <button
@@ -190,7 +192,7 @@ function LoginPage() {
           </form>
         ) : null}
 
-        {!isPending && !role && !user ? (
+        {!isPending && (portal === "teacher" || (!role && (portal !== "admin" || !user))) ? (
           <div className="mt-8 space-y-4 rounded-lg border border-line bg-card p-5">
             {portal === "admin" && !hasAdmin ? (
               <div className="flex gap-2">
@@ -270,7 +272,12 @@ function LoginPage() {
                   </Field>
                 )}
                 <Field label="Password">
-                  <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  <TextInput
+                    type={portal === "teacher" ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
                 </Field>
                 {error ? <ErrorNote>{error}</ErrorNote> : null}
                 <Button type="submit" disabled={busy} className="w-full">
