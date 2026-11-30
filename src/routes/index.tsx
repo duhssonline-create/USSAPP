@@ -7,25 +7,10 @@ import { deskPath, type Role } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/")({ component: Home });
 
-const DOORS: { portal: "student" | "teacher" | "admin"; index: string; title: string; text: string }[] = [
-  {
-    portal: "student",
-    index: "01",
-    title: "Student",
-    text: "Open today’s paper, answer in Malayalam or English, and see your marks.",
-  },
-  {
-    portal: "teacher",
-    index: "02",
-    title: "Teacher",
-    text: "Write bilingual questions for the subjects assigned to you, with diagrams.",
-  },
-  {
-    portal: "admin",
-    index: "03",
-    title: "Administrator",
-    text: "Enrol the school, schedule the daily paper, and read the reports.",
-  },
+const DOORS: { portal: "student" | "teacher" | "admin"; title: string }[] = [
+  { portal: "student", title: "Student Login" },
+  { portal: "teacher", title: "Teacher Login" },
+  { portal: "admin", title: "Admin Login" },
 ];
 
 function Home() {
@@ -80,13 +65,9 @@ function Home() {
               key={door.portal}
               to="/login"
               search={{ portal: door.portal }}
-              className="flex min-h-24 items-start gap-4 rounded-lg border border-line bg-card p-4 transition-colors hover:border-sky-2"
+              className="flex min-h-16 items-center rounded-lg border border-line bg-card px-4 transition-colors hover:border-sky-2"
             >
-              <span className="text-sm font-semibold text-sky-2 tabular-nums">{door.index}</span>
-              <span>
-                <span className="block text-lg font-semibold text-navy">{door.title}</span>
-                <span className="mt-1 block text-sm text-muted">{door.text}</span>
-              </span>
+              <span className="text-lg font-semibold text-navy">{door.title}</span>
             </Link>
           ))}
         </div>
