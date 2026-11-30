@@ -24,6 +24,7 @@ function People() {
     username: "",
     fullName: "",
     password: "",
+    className: "7",
     medium: "en" as Medium,
     subjectIds: [] as number[],
   });
@@ -44,7 +45,7 @@ function People() {
       <PageIntro
         kicker="People"
         title="Accounts"
-        lede="Students and teachers sign in with a username. The password is stored hashed. You can reset it at any time."
+        lede="Enter a student’s name and class. Their password is password, and they pick their name from the login list."
       />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <form
@@ -53,7 +54,7 @@ function People() {
           e.preventDefault();
           createPerson({ data: form })
             .then(() => {
-              setForm({ role: "STUDENT", username: "", fullName: "", password: "", medium: "en", subjectIds: [] });
+              setForm({ role: "STUDENT", username: "", fullName: "", password: "", className: "7", medium: "en", subjectIds: [] });
               return load();
             })
             .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not create the account."));
@@ -62,12 +63,20 @@ function People() {
         <Field label="Full name">
           <TextInput value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
         </Field>
-        <Field label="Username">
-          <TextInput value={form.username} autoCapitalize="none" onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-        </Field>
-        <Field label="Password">
-          <TextInput type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-        </Field>
+        {form.role === "STUDENT" ? (
+          <Field label="Class" hint="For example 7A. The login password will be password.">
+            <TextInput value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} required />
+          </Field>
+        ) : (
+          <>
+            <Field label="Username">
+              <TextInput value={form.username} autoCapitalize="none" onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+            </Field>
+            <Field label="Password">
+              <TextInput type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+            </Field>
+          </>
+        )}
         <Field label="Role">
           <SelectInput value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
             <option value="STUDENT">Student</option>
@@ -148,7 +157,10 @@ function PersonCard({
         <div>
           <p className="font-semibold text-navy">{person.fullName}</p>
           <p className="text-sm text-muted">
-            {person.username} · {person.role.toLowerCase()}
+            {person.username}
+            {person.className ? ` · Class ${person.className}` : ""}
+            {" · "}
+            {person.role.toLowerCase()}
             {person.subjects.length ? ` · ${person.subjects.map((s) => s.nameEn).join(", ")}` : ""}
           </p>
         </div>

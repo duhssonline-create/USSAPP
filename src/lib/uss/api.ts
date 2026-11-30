@@ -35,6 +35,7 @@ import type {
   SessionDesk,
   Settings,
   StudentHome,
+  StudentLogin,
   StudentPerf,
   SubjectPerf,
   SubjectRow,
@@ -80,6 +81,7 @@ type ProfileRow = {
   role: Role;
   username: string;
   full_name: string;
+  class_name?: string;
   medium: Medium;
   active: boolean;
 };
@@ -207,6 +209,35 @@ function assertPassword(password: string) {
   if (password.length < 8 || password.length > 64) {
     throw new Error("Password must be 8–64 characters.");
   }
+}
+
+const STUDENT_PASSWORD = "password";
+
+function asciiSlug(raw: string): string {
+  return raw
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+    .slice(0, 16);
+}
+
+async function ensureClassColumn(sql: Sql) {
+  await sql`alter table profiles add column if not exists class_name text not null default ''`;
+}
+
+async function nextStudentUsername(sql: Sql, fullName: string, className: string): Promise<string> {
+  const nameBit = asciiSlug(fullName);
+  const classBit = asciiSlug(className);
+  let stem = `${nameBit}${classBit}`.slice(0, 24);
+  if (stem.length < 3) stem = `stu${classBit || "7"}`.slice(0, 24);
+  const rows = await sql<{ username: string }>`select username from profiles`;
+  const taken = new Set(rows.map((row) => row.username));
+  if (!taken.has(stem)) return stem;
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${stem}${n}`.slice(0, 32);
+    if (!taken.has(candidate)) return candidate;
+  }
+  throw new Error("Could not make a username. Try a shorter class.");
 }
 
 async function hashSecret(password: string): Promise<string> {
@@ -484,9 +515,10 @@ export const listPeople = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<Person[]> => {
     const sql = await getSql();
+    await ensureClassColumn(sql);
     await requireActive(sql, context.userId, ["ADMIN"]);
     const people = await sql<ProfileRow>`
-      select user_id, role, username, full_name, medium, active
+      select user_id, role, username, full_name, class_name, medium, active
       from profiles
       order by case role when 'ADMIN' then 0 when 'TEACHER' then 1 else 2 end, full_name
     `;
@@ -501,6 +533,7 @@ export const listPeople = createServerFn({ method: "GET" })
       role: p.role,
       username: p.username,
       fullName: p.full_name,
+      className: p.class_name ?? "",
       medium: p.medium,
       active: p.active,
       subjects: links
@@ -509,6 +542,22 @@ export const listPeople = createServerFn({ method: "GET" })
     }));
   });
 
+export const listStudentLogins = createServerFn({ method: "GET" }).handler(async (): Promise<StudentLogin[]> => {
+  const sql = await getSql();
+  await ensureClassColumn(sql);
+  const rows = await sql<{ username: string; full_name: string; class_name: string }>`
+    select username, full_name, class_name
+    from profiles
+    where role = 'STUDENT' and active = true
+    order by class_name, full_name
+  `;
+  return rows.map((row) => ({
+    username: row.username,
+    fullName: row.full_name,
+    className: row.class_name ?? "",
+  }));
+});
+
 export const createPerson = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: {
@@ -516,19 +565,25 @@ export const createPerson = createServerFn({ method: "POST" })
     username: string;
     fullName: string;
     password: string;
+    className?: string;
     medium: Medium;
     subjectIds: number[];
   }) => {
     if (input.role !== "ADMIN" && input.role !== "TEACHER" && input.role !== "STUDENT") {
       throw new Error("Choose a role.");
     }
-    assertPassword(input.password ?? "");
+    const className = String(input.className ?? "").trim().slice(0, 12);
+    if (input.role === "STUDENT" && !className) throw new Error("Enter the class.");
+    const password = input.role === "STUDENT" && !input.password?.trim() ? STUDENT_PASSWORD : input.password;
+    assertPassword(password ?? "");
     const medium: Medium = input.medium === "ml" ? "ml" : "en";
+    const typed = String(input.username ?? "").trim();
     return {
       role: input.role,
-      username: assertUsername(input.username ?? ""),
+      username: typed ? assertUsername(typed) : "",
       fullName: cleanName(input.fullName ?? ""),
-      password: input.password,
+      password,
+      className,
       medium,
       subjectIds: Array.isArray(input.subjectIds)
         ? input.subjectIds.map(Number).filter((n) => Number.isInteger(n))
@@ -537,9 +592,14 @@ export const createPerson = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const sql = await getSql();
+    await ensureClassColumn(sql);
     await requireActive(sql, context.userId, ["ADMIN"]);
     const id = crypto.randomUUID();
-    const email = schoolEmail(data.username);
+    const username =
+      data.username ||
+      (data.role === "STUDENT" ? await nextStudentUsername(sql, data.fullName, data.className) : "");
+    if (!username) throw new Error("Enter a username.");
+    const email = schoolEmail(username);
     try {
       await sql`
         insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
@@ -547,8 +607,8 @@ export const createPerson = createServerFn({ method: "POST" })
       `;
       await upsertCredential(sql, id, data.password);
       await sql`
-        insert into profiles (user_id, role, username, full_name, medium)
-        values (${id}, ${data.role}, ${data.username}, ${data.fullName}, ${data.medium})
+        insert into profiles (user_id, role, username, full_name, class_name, medium)
+        values (${id}, ${data.role}, ${username}, ${data.fullName}, ${data.className}, ${data.medium})
       `;
     } catch (e) {
       await sql`delete from "user" where id = ${id}`;
@@ -564,7 +624,7 @@ export const createPerson = createServerFn({ method: "POST" })
         `;
       }
     }
-    await audit(sql, context.userId, "create_user", "profile", id, `${data.role} ${data.username}`);
+    await audit(sql, context.userId, "create_user", "profile", id, `${data.role} ${username}`);
     return { userId: id };
   });
 

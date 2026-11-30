@@ -4,9 +4,9 @@ import { UserButton } from "@/lib/auth/gates";
 import { signIn } from "@/lib/auth/client";
 import { GROK_PROVIDERS } from "@/lib/auth/providers";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
-import { claimFirstAdmin, getDesk, getSchoolMeta } from "@/lib/uss/api";
-import { deskPath, type Role } from "@/lib/uss/types";
+import { Button, ErrorNote, Field, SelectInput, TextInput } from "@/components/ui";
+import { claimFirstAdmin, getDesk, getSchoolMeta, listStudentLogins } from "@/lib/uss/api";
+import { deskPath, type Role, type StudentLogin } from "@/lib/uss/types";
 import { postAuth, schoolEmail } from "@/lib/uss/school";
 
 type Portal = "student" | "teacher" | "admin";
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/login")({
 
 const COPY: Record<Portal, { title: string; lede: string }> = {
   student: {
-    title: "Student entrance",
-    lede: "Sign in with the username and password your teacher gave you.",
+    title: "Student Login",
+    lede: "Choose your name. The password is password.",
   },
   teacher: {
     title: "Teacher entrance",
@@ -42,7 +42,8 @@ function LoginPage() {
   const [hasAdmin, setHasAdmin] = useState(true);
   const [mode, setMode] = useState<"sign-in" | "setup">("sign-in");
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(portal === "student" ? "password" : "");
+  const [students, setStudents] = useState<StudentLogin[]>([]);
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,17 @@ function LoginPage() {
         if (!meta.hasAdmin && portal === "admin") setMode("setup");
       })
       .catch(() => undefined);
+  }, [portal]);
+
+  useEffect(() => {
+    if (portal !== "student") return;
+    setPassword("password");
+    listStudentLogins()
+      .then((rows) => {
+        setStudents(rows);
+        setUsername((current) => current || rows[0]?.username || "");
+      })
+      .catch(() => setStudents([]));
   }, [portal]);
 
   useEffect(() => {
@@ -209,9 +221,23 @@ function LoginPage() {
                   void enterExisting();
                 }}
               >
-                <Field label="Username">
-                  <TextInput value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
-                </Field>
+                {portal === "student" ? (
+                  <Field label="Name" hint="Pick your name and class.">
+                    <SelectInput value={username} onChange={(e) => setUsername(e.target.value)} required>
+                      {students.length === 0 ? <option value="">No students yet</option> : null}
+                      {students.map((student) => (
+                        <option key={student.username} value={student.username}>
+                          {student.fullName}
+                          {student.className ? ` · Class ${student.className}` : ""}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </Field>
+                ) : (
+                  <Field label="Username">
+                    <TextInput value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
+                  </Field>
+                )}
                 <Field label="Password">
                   <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                 </Field>

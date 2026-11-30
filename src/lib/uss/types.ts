@@ -56,9 +56,16 @@ export type Person = {
   role: Role;
   username: string;
   fullName: string;
+  className: string;
   medium: Medium;
   active: boolean;
   subjects: { id: number; nameEn: string }[];
+};
+
+export type StudentLogin = {
+  username: string;
+  fullName: string;
+  className: string;
 };
 
 export type QuestionOption = {
