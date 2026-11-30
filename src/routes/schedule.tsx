@@ -1,0 +1,71 @@
+import { useEffect, useState } from "react";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Shell } from "@/components/shell";
+import { Badge, EmptyNote, PageIntro } from "@/components/ui";
+import { listExams } from "@/lib/uss/api";
+import { formatDay, formatWhen } from "@/lib/uss/school";
+import type { ExamSummary } from "@/lib/uss/types";
+
+export const Route = createFileRoute("/schedule")({ component: ScheduleGate });
+
+function ScheduleGate() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const exact = pathname === "/schedule" || pathname === "/schedule/";
+  return exact ? <SchedulePage /> : <Outlet />;
+}
+
+function SchedulePage() {
+  return (
+    <Shell allow={["ADMIN"]}>
+      {() => <Schedule />}
+    </Shell>
+  );
+}
+
+function Schedule() {
+  const [rows, setRows] = useState<ExamSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    listExams()
+      .then(setRows)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load the schedule."));
+  }, []);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageIntro
+          kicker="Schedule"
+          title="Daily papers"
+          lede="Pick published questions, set the clock, and publish. Students see the paper only inside the window."
+        />
+        <Link to="/schedule/$examId" params={{ examId: "new" }} className="inline-flex min-h-11 items-center rounded-md bg-navy px-4 text-sm font-semibold text-on-navy">
+          New paper
+        </Link>
+      </div>
+      {error ? <p className="text-sm text-bad">{error}</p> : null}
+      {!rows ? <div className="h-32 animate-pulse rounded-lg bg-card" /> : null}
+      {rows && rows.length === 0 ? <EmptyNote>No papers yet. Create today’s practice.</EmptyNote> : null}
+      <ul className="space-y-2">
+        {rows?.map((row) => (
+          <li key={row.id}>
+            <Link to="/schedule/$examId" params={{ examId: String(row.id) }} className="block rounded-lg border border-line bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-sky-2 uppercase">{formatDay(row.examDate)}</p>
+                  <p className="text-lg font-semibold text-navy">{row.title}</p>
+                  <p className="text-sm text-muted">
+                    {row.questionCount} questions · {row.durationMinutes} min · {row.attemptCount} attempts
+                    {row.startsAt ? ` · ${formatWhen(row.startsAt)}` : ""}
+                    {row.endsAt ? ` to ${formatWhen(row.endsAt)}` : ""}
+                  </p>
+                </div>
+                <Badge tone={row.status === "published" ? "good" : row.status === "cancelled" ? "bad" : "neutral"}>{row.status}</Badge>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
