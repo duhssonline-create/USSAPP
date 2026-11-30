@@ -11,12 +11,12 @@ export const Route = createFileRoute("/teacher")({ component: TeacherPage });
 function TeacherPage() {
   return (
     <Shell allow={["TEACHER"]}>
-      {({ profile }) => <TeacherDesk subjects={profile.subjects} mayPublish={profile.mayPublish} />}
+      {({ profile }) => <TeacherDesk subjects={profile.subjects} />}
     </Shell>
   );
 }
 
-function TeacherDesk({ subjects, mayPublish }: { subjects: SubjectRef[]; mayPublish: boolean }) {
+function TeacherDesk({ subjects }: { subjects: SubjectRef[] }) {
   const [board, setBoard] = useState<{ subjects: SubjectPerf[]; students: StudentPerf[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,33 +30,29 @@ function TeacherDesk({ subjects, mayPublish }: { subjects: SubjectRef[]; mayPubl
     <div className="space-y-6">
       <PageIntro
         kicker="Teacher"
-        title="Your subjects"
-        lede={
-          mayPublish
-            ? "Questions you publish can be placed on the daily paper by the administrator."
-            : "New questions go to the administrator for approval before students see them."
-        }
+        title="Choose a subject"
+        lede="Every teacher uses the same sign-in. Pick the subject, then write the question."
       />
       {subjects.length === 0 ? (
         <EmptyNote>No subject is assigned yet. Ask the administrator.</EmptyNote>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {subjects.map((subject) => (
-            <li key={subject.id} className="rounded-lg border border-line bg-card p-4">
-              <p className="text-xs font-semibold text-sky-2 uppercase">{kindLabel(subject.kind)}</p>
-              <p className="text-lg font-semibold text-navy">{subject.nameEn}</p>
-              <p className="font-ml text-sm text-muted">{subject.nameMl}</p>
+            <li key={subject.id}>
+              <Link
+                to="/compose/$questionId"
+                params={{ questionId: "new" }}
+                search={{ subject: subject.id }}
+                className="block rounded-lg border border-line bg-card p-4 hover:border-sky-2"
+              >
+                <p className="text-xs font-semibold text-sky-2 uppercase">{kindLabel(subject.kind)}</p>
+                <p className="text-lg font-semibold text-navy">{subject.nameEn}</p>
+                <p className="font-ml text-sm text-muted">{subject.nameMl}</p>
+              </Link>
             </li>
           ))}
         </ul>
       )}
-      <Link
-        to="/compose/$questionId"
-        params={{ questionId: "new" }}
-        className="inline-flex min-h-11 items-center rounded-md bg-navy px-4 text-sm font-semibold text-on-navy"
-      >
-        Write a question
-      </Link>
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       <section>
         <h2 className="text-lg font-semibold text-navy">Student performance</h2>

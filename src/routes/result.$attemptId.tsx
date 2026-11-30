@@ -82,7 +82,7 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           <p className="text-sm text-muted">Correct answers stay hidden until the administrator allows them.</p>
         ) : null}
         {result.questions.map((q) => (
-          <article key={q.id} className="rounded-lg border border-line bg-card p-4">
+          <article key={q.id} className="rounded-lg border border-line bg-card p-4" dir={q.rtl ? "rtl" : "ltr"}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-muted">Question {q.number}</p>
               {result.reveal ? (
@@ -93,7 +93,7 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                 <Badge>{q.selected ? `Your answer ${q.selected}` : "Unanswered"}</Badge>
               )}
             </div>
-            <p className="font-ml mt-2 text-lg text-ink">{q.prompt}</p>
+            <p className={`mt-2 text-lg text-ink ${q.rtl ? "text-right" : "font-ml"}`}>{q.prompt}</p>
             {q.hasImage ? <Figure questionId={q.id} /> : null}
             <ul className="mt-3 space-y-1 text-sm">
               {q.options.map((option) => {

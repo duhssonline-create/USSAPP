@@ -4,9 +4,16 @@ import { ImageCropper } from "@/components/cropper";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote, Field, PageIntro, SelectInput, TextArea, TextInput } from "@/components/ui";
 import { getQuestion, listSubjects, saveQuestion } from "@/lib/uss/api";
+import { isRtlSubject } from "@/lib/uss/school";
 import type { Difficulty, Medium, OptionKey, QuestionInput, SubjectRow } from "@/lib/uss/types";
 
-export const Route = createFileRoute("/compose/$questionId")({ component: ComposePage });
+export const Route = createFileRoute("/compose/$questionId")({
+  validateSearch: (search: Record<string, unknown>): { subject?: number } => {
+    const n = Number(search.subject);
+    return Number.isInteger(n) && n > 0 ? { subject: n } : {};
+  },
+  component: ComposePage,
+});
 
 const EMPTY: QuestionInput = {
   subjectId: 0,
@@ -26,11 +33,13 @@ const EMPTY: QuestionInput = {
 
 function ComposePage() {
   const { questionId } = Route.useParams();
+  const { subject } = Route.useSearch();
   return (
     <Shell allow={["TEACHER", "ADMIN"]}>
       {({ profile }) => (
         <Composer
           questionId={questionId}
+          initialSubject={subject ?? 0}
           mayPublish={profile.mayPublish}
           subjectLock={profile.role === "TEACHER" ? profile.subjects.map((s) => s.id).join(",") : "*"}
         />
@@ -41,10 +50,12 @@ function ComposePage() {
 
 function Composer({
   questionId,
+  initialSubject,
   mayPublish,
   subjectLock,
 }: {
   questionId: string;
+  initialSubject: number;
   mayPublish: boolean;
   subjectLock: string;
 }) {
@@ -63,7 +74,10 @@ function Composer({
         const locked = subjectLock === "*" ? null : subjectLock.split(",").filter(Boolean).map(Number);
         const usable = locked ? rows.filter((s) => locked.includes(s.id)) : rows.filter((s) => s.active);
         setSubjects(usable);
-        if (isNew && usable[0]) setForm((f) => ({ ...f, subjectId: usable[0].id }));
+        if (isNew && usable[0]) {
+          const picked = usable.find((s) => s.id === initialSubject) ?? usable[0];
+          setForm((f) => ({ ...f, subjectId: f.subjectId || picked.id }));
+        }
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load subjects."));
     if (isNew) return;
@@ -90,7 +104,7 @@ function Composer({
         setImagePreview(q.imageData);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the question."));
-  }, [questionId, isNew, subjectLock]);
+  }, [questionId, isNew, subjectLock, initialSubject]);
 
   function patchOption(key: OptionKey, field: "textMl" | "textEn", value: string) {
     setForm((f) => ({
@@ -143,6 +157,8 @@ function Composer({
   }
 
   const keys = form.options.map((o) => o.key);
+  const chosen = subjects.find((subject) => subject.id === Number(form.subjectId));
+  const rtl = chosen ? isRtlSubject(chosen.code, chosen.nameEn) : false;
 
   return (
     <div className="space-y-5">
@@ -210,6 +226,7 @@ function Composer({
         <LanguagePane
           title="മലയാളം"
           medium="ml"
+          rtl={rtl}
           prompt={form.promptMl}
           onPrompt={(promptMl) => setForm({ ...form, promptMl })}
           options={form.options}
@@ -221,6 +238,7 @@ function Composer({
         <LanguagePane
           title="English"
           medium="en"
+          rtl={rtl}
           prompt={form.promptEn}
           onPrompt={(promptEn) => setForm({ ...form, promptEn })}
           options={form.options}
@@ -326,6 +344,7 @@ function Composer({
 function LanguagePane({
   title,
   medium,
+  rtl,
   prompt,
   onPrompt,
   options,
@@ -336,6 +355,7 @@ function LanguagePane({
 }: {
   title: string;
   medium: Medium;
+  rtl: boolean;
   prompt: string;
   onPrompt: (value: string) => void;
   options: QuestionInput["options"];
@@ -344,17 +364,20 @@ function LanguagePane({
   explanation: string;
   onExplanation: (value: string) => void;
 }) {
+  const dir = rtl ? "rtl" : "ltr";
+  const script = rtl ? "text-right" : medium === "ml" ? "font-ml" : "";
   return (
-    <section className="space-y-3 rounded-lg border border-line bg-card p-4">
-      <h2 className={`text-lg font-semibold text-navy ${medium === "ml" ? "font-ml" : ""}`}>{title}</h2>
+    <section className="space-y-3 rounded-lg border border-line bg-card p-4" dir={dir}>
+      <h2 className={`text-lg font-semibold text-navy ${medium === "ml" && !rtl ? "font-ml" : ""}`}>{title}</h2>
       <Field label="Question">
-        <TextArea lang={medium} className={medium === "ml" ? "font-ml" : ""} value={prompt} onChange={(e) => onPrompt(e.target.value)} />
+        <TextArea lang={rtl ? "ar" : medium} dir={dir} className={script} value={prompt} onChange={(e) => onPrompt(e.target.value)} />
       </Field>
       {options.map((option) => (
         <Field key={option.key} label={`Option ${option.key}`}>
           <TextInput
-            lang={medium}
-            className={medium === "ml" ? "font-ml" : ""}
+            lang={rtl ? "ar" : medium}
+            dir={dir}
+            className={script}
             value={option[field]}
             onChange={(e) => onOption(option.key, field, e.target.value)}
           />
@@ -362,8 +385,9 @@ function LanguagePane({
       ))}
       <Field label="Explanation" hint="Shown only after answers are allowed.">
         <TextArea
-          lang={medium}
-          className={medium === "ml" ? "font-ml" : ""}
+          lang={rtl ? "ar" : medium}
+          dir={dir}
+          className={script}
           value={explanation}
           onChange={(e) => onExplanation(e.target.value)}
         />

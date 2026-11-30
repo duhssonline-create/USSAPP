@@ -26,8 +26,8 @@ const COPY: Record<Portal, { title: string; lede: string }> = {
     lede: "Choose your name. The password is password.",
   },
   teacher: {
-    title: "Teacher entrance",
-    lede: "Sign in to write and publish questions for your subjects.",
+    title: "Teacher Login",
+    lede: "Choose Teacher. The password is 99999999. Then pick the subject.",
   },
   admin: {
     title: "Administrator entrance",
@@ -61,14 +61,23 @@ function LoginPage() {
   }, [portal]);
 
   useEffect(() => {
-    if (portal !== "student") return;
-    setPassword("password");
-    listStudentLogins()
-      .then((rows) => {
-        setStudents(rows);
-        setUsername((current) => current || rows[0]?.username || "");
-      })
-      .catch(() => setStudents([]));
+    if (portal === "student") {
+      setPassword("password");
+      listStudentLogins()
+        .then((rows) => {
+          setStudents(rows);
+          setUsername(rows[0]?.username || "");
+        })
+        .catch(() => setStudents([]));
+      return;
+    }
+    if (portal === "teacher") {
+      setUsername("teacher");
+      setPassword("99999999");
+      return;
+    }
+    setUsername("");
+    setPassword("");
   }, [portal]);
 
   useEffect(() => {
@@ -243,6 +252,18 @@ function LoginPage() {
                       </SelectInput>
                     </Field>
                   </>
+                ) : portal === "teacher" ? (
+                  <>
+                    <div>
+                      <p className="text-sm text-muted">{schoolName}</p>
+                      <p className="mt-1 text-2xl font-bold text-navy">Teacher</p>
+                    </div>
+                    <Field label="Username">
+                      <SelectInput value={username || "teacher"} onChange={(e) => setUsername(e.target.value)} required className="font-bold">
+                        <option value="teacher">Teacher</option>
+                      </SelectInput>
+                    </Field>
+                  </>
                 ) : (
                   <Field label="Username">
                     <TextInput value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
@@ -258,7 +279,7 @@ function LoginPage() {
               </form>
             )}
 
-            {portal !== "student" ? (
+            {portal === "admin" ? (
               <div className="space-y-2 border-t border-line pt-4">
                 {GROK_PROVIDERS.map((provider) => (
                   <Button

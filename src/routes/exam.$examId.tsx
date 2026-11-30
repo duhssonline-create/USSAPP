@@ -155,11 +155,11 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
           </div>
         </section>
       ) : (
-        <article className="rounded-lg border border-line bg-card p-4 sm:p-6">
+        <article className="rounded-lg border border-line bg-card p-4 sm:p-6" dir={question.rtl ? "rtl" : "ltr"}>
           <p className="text-sm font-semibold text-muted">
             Question {question.number} of {paper.questions.length}
           </p>
-          <h2 lang={medium} className={`mt-3 text-xl font-semibold text-ink ${medium === "ml" ? "font-ml" : ""}`}>
+          <h2 lang={question.rtl ? "ar" : medium} className={`mt-3 text-xl font-semibold text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
             {question.prompt || "This question has no text yet."}
           </h2>
           {question.hasImage ? <Figure questionId={question.id} /> : null}
@@ -173,14 +173,14 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                   onClick={() => void choose(question.id, option.key)}
                   className={
                     selected
-                      ? "flex min-h-14 w-full items-start gap-3 rounded-md border border-navy bg-sky px-3 py-3 text-left"
-                      : "flex min-h-14 w-full items-start gap-3 rounded-md border border-line bg-card px-3 py-3 text-left hover:border-sky-2"
+                      ? `flex min-h-14 w-full items-start gap-3 rounded-md border border-navy bg-sky px-3 py-3 ${question.rtl ? "text-right" : "text-left"}`
+                      : `flex min-h-14 w-full items-start gap-3 rounded-md border border-line bg-card px-3 py-3 hover:border-sky-2 ${question.rtl ? "text-right" : "text-left"}`
                   }
                 >
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                     {option.key}
                   </span>
-                  <span lang={medium} className={`pt-1 text-base ${medium === "ml" ? "font-ml" : ""}`}>
+                  <span lang={question.rtl ? "ar" : medium} className={`pt-1 text-base ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
                     {option.text}
                   </span>
                 </button>

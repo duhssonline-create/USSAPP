@@ -19,6 +19,12 @@ export function schoolEmail(username: string): string {
   return `${normalizeUsername(username)}@uss.school`;
 }
 
+export function isRtlSubject(code: string, nameEn = ""): boolean {
+  const c = code.trim().toUpperCase();
+  const n = nameEn.trim().toLowerCase();
+  return c === "ARB" || c === "URD" || n.includes("arabic") || n.includes("urdu");
+}
+
 export function todayIst(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",

@@ -171,6 +171,7 @@ export type PaperQuestion = {
   number: number;
   prompt: string;
   hasImage: boolean;
+  rtl: boolean;
   options: { key: OptionKey; text: string }[];
 };
 
@@ -192,6 +193,7 @@ export type ResultQuestion = {
   number: number;
   prompt: string;
   hasImage: boolean;
+  rtl: boolean;
   selected: string | null;
   correctOption: string | null;
   isCorrect: boolean | null;

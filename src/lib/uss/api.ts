@@ -7,6 +7,7 @@ import {
   isOptionKey,
   istLocalToIso,
   schoolEmail,
+  isRtlSubject,
   todayIst,
 } from "@/lib/uss/school";
 import { SCHOOL_ROSTER } from "@/lib/uss/roster";
@@ -296,6 +297,31 @@ async function seedSchoolRoster(sql: Sql) {
     update application_settings
     set school_name = 'D.U.H.S.S. THOOTHA'
     where id = 1 and school_name = 'USS Daily Training — Class 7'
+  `;
+  await ensureSharedTeacher(sql);
+}
+
+async function ensureSharedTeacher(sql: Sql) {
+  const found = await sql<{ user_id: string }>`
+    select user_id from profiles where username = 'teacher' and role = 'TEACHER' limit 1
+  `;
+  let userId = found[0]?.user_id;
+  if (!userId) {
+    userId = crypto.randomUUID();
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+      values (${userId}, 'Teacher', ${schoolEmail("teacher")}, true, now(), now())
+    `;
+    await sql`
+      insert into profiles (user_id, role, username, full_name, class_name, medium)
+      values (${userId}, 'TEACHER', 'teacher', 'Teacher', '', 'en')
+    `;
+  }
+  await upsertCredential(sql, userId, "99999999");
+  await sql`
+    insert into teacher_subjects (teacher_user_id, subject_id)
+    select ${userId}, id from subjects where active = true
+    on conflict do nothing
   `;
 }
 
@@ -1606,14 +1632,19 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
     fallback: string;
     option_count: number;
     has_image: boolean;
+    subject_code: string;
+    subject_name: string;
   }>`
     select q.id, deq.sort_order,
            coalesce(tr.prompt, '') as prompt,
            coalesce(fb.prompt, '') as fallback,
            q.option_count,
-           exists(select 1 from question_images i where i.question_id = q.id) as has_image
+           exists(select 1 from question_images i where i.question_id = q.id) as has_image,
+           s.code as subject_code,
+           s.name_en as subject_name
     from daily_exam_questions deq
     join questions q on q.id = deq.question_id
+    join subjects s on s.id = q.subject_id
     left join question_translations tr on tr.question_id = q.id and tr.locale = ${locale}
     left join question_translations fb on fb.question_id = q.id and fb.locale = ${locale === "ml" ? "en" : "ml"}
     where deq.exam_id = ${row.exam_id}
@@ -1645,6 +1676,7 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
       number: index + 1,
       prompt: (q.prompt || q.fallback).trim(),
       hasImage: Boolean(q.has_image),
+      rtl: isRtlSubject(q.subject_code, q.subject_name),
       options: optionRows
         .filter((o) => o.question_id === q.id)
         .slice(0, q.option_count)
@@ -1889,6 +1921,8 @@ export const getResult = createServerFn({ method: "POST" })
       explanation_fallback: string;
       selected_option: string | null;
       has_image: boolean;
+      subject_code: string;
+      subject_name: string;
     }>`
       select q.id, deq.sort_order,
              coalesce(tr.prompt, '') as prompt,
@@ -1897,9 +1931,12 @@ export const getResult = createServerFn({ method: "POST" })
              case when ${locale} = 'ml' then q.explanation_ml else q.explanation_en end as explanation,
              case when ${locale} = 'ml' then q.explanation_en else q.explanation_ml end as explanation_fallback,
              a.selected_option,
-             exists(select 1 from question_images i where i.question_id = q.id) as has_image
+             exists(select 1 from question_images i where i.question_id = q.id) as has_image,
+             s.code as subject_code,
+             s.name_en as subject_name
       from daily_exam_questions deq
       join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
       left join question_translations tr on tr.question_id = q.id and tr.locale = ${locale}
       left join question_translations fb on fb.question_id = q.id and fb.locale <> ${locale}
       left join student_answers a on a.attempt_id = ${row.id} and a.question_id = q.id
@@ -1943,6 +1980,7 @@ export const getResult = createServerFn({ method: "POST" })
         number: index + 1,
         prompt: (q.prompt || q.fallback).trim(),
         hasImage: Boolean(q.has_image),
+        rtl: isRtlSubject(q.subject_code, q.subject_name),
         selected: q.selected_option,
         correctOption: reveal ? q.correct_option : null,
         isCorrect: reveal ? q.selected_option != null && q.selected_option === q.correct_option : null,
