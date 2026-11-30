@@ -28,6 +28,25 @@ const DOORS: { portal: "student" | "teacher" | "admin"; index: string; title: st
   },
 ];
 
+const QUOTES: { en: string; ml: string }[] = [
+  {
+    en: "One paper a day is enough. Ten honest answers beat a night of worry.",
+    ml: "ദിവസം ഒരു പേപ്പർ മതി. പത്ത് ആത്മാർത്ഥമായ ഉത്തരങ്ങൾ, ഒരു രാത്രിയിലെ ആകുലതയെക്കാൾ വലുതാണ്.",
+  },
+  {
+    en: "You do not have to come first today. Trying today’s ten is enough.",
+    ml: "ഇന്ന് ഒന്നാമനാകണമെന്നില്ല. ഇന്നത്തെ പത്ത് ചോദ്യങ്ങൾ ശ്രമിച്ചാൽ മതി.",
+  },
+  {
+    en: "A wrong answer is not a failure. It is a hint for tomorrow’s paper.",
+    ml: "തെറ്റായ ഉത്തരം ഒരു പരാജയമല്ല. നാളത്തെ പേപ്പറിനുള്ള ഒരു സൂചനയാണ്.",
+  },
+  {
+    en: "Read the question slowly. The mark is often hiding in the words.",
+    ml: "ചോദ്യം പതുക്കെ വായിക്കുക. മാർക്ക് പലപ്പോഴും വാക്കുകൾക്കിടയിലാണ് ഒളിച്ചിരിക്കുന്നത്.",
+  },
+];
+
 function Home() {
   const { user, isPending } = useCurrentUserState();
   const [schoolName, setSchoolName] = useState("USS Daily Training — Class 7");
@@ -91,6 +110,18 @@ function Home() {
           ))}
         </div>
       </main>
+      <section className="mx-auto max-w-5xl px-4 pb-14">
+        <p className="text-xs font-semibold tracking-[0.18em] text-sky-2 uppercase">Before you begin</p>
+        <p className="font-ml mt-1 text-sm text-navy">തുടങ്ങും മുമ്പ്</p>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {QUOTES.map((quote) => (
+            <li key={quote.en} className="rounded-lg border border-line bg-card p-4">
+              <p className="text-base font-medium text-navy">{quote.en}</p>
+              <p className="font-ml mt-2 text-base leading-relaxed text-ink">{quote.ml}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
