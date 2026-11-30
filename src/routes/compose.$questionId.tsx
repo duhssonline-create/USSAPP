@@ -124,6 +124,24 @@ function Composer({
     }
   }
 
+  function copyAcross(from: "ml" | "en") {
+    setForm((f) =>
+      from === "en"
+        ? {
+            ...f,
+            promptMl: f.promptEn,
+            explanationMl: f.explanationEn,
+            options: f.options.map((option) => ({ ...option, textMl: option.textEn })),
+          }
+        : {
+            ...f,
+            promptEn: f.promptMl,
+            explanationEn: f.explanationMl,
+            options: f.options.map((option) => ({ ...option, textEn: option.textMl })),
+          },
+    );
+  }
+
   const keys = form.options.map((o) => o.key);
 
   return (
@@ -177,6 +195,15 @@ function Composer({
             <option value={3}>A B C</option>
           </SelectInput>
         </Field>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={() => copyAcross("en")}>
+          Copy English into Malayalam
+        </Button>
+        <Button variant="secondary" onClick={() => copyAcross("ml")}>
+          Copy Malayalam into English
+        </Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

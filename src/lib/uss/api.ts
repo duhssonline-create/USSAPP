@@ -241,7 +241,34 @@ async function nextStudentUsername(sql: Sql, fullName: string, className: string
   throw new Error("Could not make a username. Try a shorter class.");
 }
 
+let purgedFor: string | null = null;
 let rosterReady: Promise<void> | null = null;
+
+async function purgeEndedQuestions(sql: Sql) {
+  const today = todayIst();
+  if (purgedFor === today) return;
+  const start = new Date(`${today}T00:00:00+05:30`).toISOString();
+  const old = await sql<{ id: string }>`
+    select q.id
+    from questions q
+    where (
+      (q.appear_on is null and q.created_at < ${start})
+      or (q.appear_on is not null and q.appear_on < ${today}::date)
+    )
+    and not exists (
+      select 1
+      from daily_exam_questions deq
+      join daily_exams e on e.id = deq.exam_id
+      where deq.question_id = q.id and e.exam_date >= ${today}::date
+    )
+  `;
+  for (const row of old) {
+    await sql`delete from student_answers where question_id = ${row.id}`;
+    await sql`delete from daily_exam_questions where question_id = ${row.id}`;
+    await sql`delete from questions where id = ${row.id}`;
+  }
+  purgedFor = today;
+}
 
 async function seedSchoolRoster(sql: Sql) {
   await ensureClassColumn(sql);
@@ -486,6 +513,7 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
 export const getSchoolMeta = createServerFn({ method: "GET" }).handler(async (): Promise<SchoolMeta> => {
   const sql = await getSql();
   await ensureRoster(sql);
+  await purgeEndedQuestions(sql);
   const rows = await sql<{ school_name: string; has_admin: boolean }>`
     select s.school_name,
            exists(select 1 from profiles where role = 'ADMIN') as has_admin
@@ -973,6 +1001,7 @@ export const listQuestions = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }): Promise<QuestionListItem[]> => {
     const sql = await getSql();
+    await purgeEndedQuestions(sql);
     const me = await requireActive(sql, context.userId, ["ADMIN", "TEACHER"]);
     const where: string[] = [];
     const params: unknown[] = [];
