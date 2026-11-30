@@ -135,6 +135,9 @@ export function Shell({
           <Link to={deskPath(profile.role)} className="min-w-0">
             <p className="text-[0.7rem] font-semibold tracking-[0.18em] text-sky uppercase">Class 7</p>
             <p className="truncate text-base font-semibold">{desk.schoolName}</p>
+            {profile.role === "STUDENT" ? (
+              <p className="truncate text-lg font-bold">{profile.fullName}</p>
+            ) : null}
           </Link>
           <div className="flex items-center gap-3">
             {profile.role === "STUDENT" ? (

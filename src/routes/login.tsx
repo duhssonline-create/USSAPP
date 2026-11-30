@@ -40,6 +40,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const [hasAdmin, setHasAdmin] = useState(true);
+  const [schoolName, setSchoolName] = useState("D.U.H.S.S. THOOTHA");
   const [mode, setMode] = useState<"sign-in" | "setup">("sign-in");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState(portal === "student" ? "password" : "");
@@ -53,6 +54,7 @@ function LoginPage() {
     getSchoolMeta()
       .then((meta) => {
         setHasAdmin(meta.hasAdmin);
+        setSchoolName(meta.schoolName);
         if (!meta.hasAdmin && portal === "admin") setMode("setup");
       })
       .catch(() => undefined);
@@ -122,6 +124,7 @@ function LoginPage() {
   }
 
   const copy = COPY[portal];
+  const picked = students.find((student) => student.username === username);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -222,17 +225,24 @@ function LoginPage() {
                 }}
               >
                 {portal === "student" ? (
-                  <Field label="Name" hint="Pick your name and class.">
-                    <SelectInput value={username} onChange={(e) => setUsername(e.target.value)} required>
-                      {students.length === 0 ? <option value="">No students yet</option> : null}
-                      {students.map((student) => (
-                        <option key={student.username} value={student.username}>
-                          {student.fullName}
-                          {student.className ? ` · Class ${student.className}` : ""}
-                        </option>
-                      ))}
-                    </SelectInput>
-                  </Field>
+                  <>
+                    <div>
+                      <p className="text-sm text-muted">{schoolName}</p>
+                      <p className="mt-1 text-2xl font-bold text-navy">{picked?.fullName || "Choose your name"}</p>
+                      {picked?.className ? <p className="text-sm font-semibold text-navy">Class {picked.className}</p> : null}
+                    </div>
+                    <Field label="Name">
+                      <SelectInput value={username} onChange={(e) => setUsername(e.target.value)} required className="font-bold">
+                        {students.length === 0 ? <option value="">No students yet</option> : null}
+                        {students.map((student) => (
+                          <option key={student.username} value={student.username}>
+                            {student.fullName}
+                            {student.className ? ` · Class ${student.className}` : ""}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </Field>
+                  </>
                 ) : (
                   <Field label="Username">
                     <TextInput value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
