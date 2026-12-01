@@ -162,11 +162,7 @@ function Composer({
 
   return (
     <div className="space-y-5">
-      <PageIntro
-        kicker={isNew ? "New question" : form.id}
-        title="One question, two languages"
-        lede="The correct answer is shared. Students see only the medium they chose."
-      />
+      <PageIntro kicker={isNew ? "New question" : form.id} title="One question, two languages" />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Subject">
@@ -213,16 +209,7 @@ function Composer({
         </Field>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => copyAcross("en")}>
-          Copy English into Malayalam
-        </Button>
-        <Button variant="secondary" onClick={() => copyAcross("ml")}>
-          Copy Malayalam into English
-        </Button>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_auto_1fr]">
         <LanguagePane
           title="മലയാളം"
           medium="ml"
@@ -235,6 +222,14 @@ function Composer({
           explanation={form.explanationMl}
           onExplanation={(explanationMl) => setForm({ ...form, explanationMl })}
         />
+        <div className="flex flex-row items-center justify-center gap-2 lg:flex-col lg:pt-24">
+          <Button variant="secondary" onClick={() => copyAcross("en")}>
+            Copy ←
+          </Button>
+          <Button variant="secondary" onClick={() => copyAcross("ml")}>
+            Copy →
+          </Button>
+        </div>
         <LanguagePane
           title="English"
           medium="en"
