@@ -72,6 +72,7 @@ export type QuestionOption = {
   key: OptionKey;
   textMl: string;
   textEn: string;
+  imageData: string;
 };
 
 export type QuestionListItem = {
@@ -172,7 +173,7 @@ export type PaperQuestion = {
   prompt: string;
   hasImage: boolean;
   rtl: boolean;
-  options: { key: OptionKey; text: string }[];
+  options: { key: OptionKey; text: string; imageData: string }[];
 };
 
 export type AttemptPaper = {
@@ -198,7 +199,7 @@ export type ResultQuestion = {
   correctOption: string | null;
   isCorrect: boolean | null;
   explanation: string | null;
-  options: { key: string; text: string }[];
+  options: { key: string; text: string; imageData: string }[];
 };
 
 export type AttemptResult = {
