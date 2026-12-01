@@ -245,6 +245,7 @@ async function nextStudentUsername(sql: Sql, fullName: string, className: string
 let purgedFor: string | null = null;
 let rosterReady: Promise<void> | null = null;
 let teacherReady: Promise<void> | null = null;
+let adminReady: Promise<void> | null = null;
 
 function ensureTeacher(sql: Sql) {
   if (!teacherReady) {
@@ -254,6 +255,16 @@ function ensureTeacher(sql: Sql) {
     });
   }
   return teacherReady;
+}
+
+function ensureAdmin(sql: Sql) {
+  if (!adminReady) {
+    adminReady = ensureSharedAdmin(sql).catch((error) => {
+      adminReady = null;
+      throw error;
+    });
+  }
+  return adminReady;
 }
 
 async function purgeEndedQuestions(sql: Sql) {
@@ -345,6 +356,55 @@ async function ensureSharedTeacher(sql: Sql) {
     select ${userId}, id from subjects where active = true
     on conflict do nothing
   `;
+}
+
+async function ensureSharedAdmin(sql: Sql) {
+  const email = schoolEmail("admin");
+  const admins = await sql<{ user_id: string }>`
+    select user_id from profiles where role = 'ADMIN' order by created_at limit 1
+  `;
+  let userId = admins[0]?.user_id ?? null;
+  if (!userId) {
+    const existingUser = await sql<{ id: string }>`select id from "user" where email = ${email} limit 1`;
+    userId = existingUser[0]?.id ?? crypto.randomUUID();
+    if (!existingUser[0]) {
+      await sql`
+        insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+        values (${userId}, 'Admin', ${email}, true, now(), now())
+      `;
+    }
+    await sql`
+      insert into profiles (user_id, role, username, full_name, class_name, medium, active)
+      values (${userId}, 'ADMIN', 'admin', 'Admin', '', 'en', true)
+      on conflict (user_id) do update
+      set role = 'ADMIN', username = 'admin', full_name = 'Admin', active = true
+    `;
+  }
+  const nameTaken = await sql<{ user_id: string }>`
+    select user_id from profiles where username = 'admin' and user_id <> ${userId} limit 1
+  `;
+  if (nameTaken[0]) {
+    const moved = `adminx${nameTaken[0].user_id.replace(/[^a-z0-9]/g, "").slice(0, 6)}`;
+    await sql`update profiles set username = ${moved} where user_id = ${nameTaken[0].user_id}`;
+  }
+  const emailTaken = await sql<{ id: string }>`
+    select id from "user" where email = ${email} and id <> ${userId} limit 1
+  `;
+  if (emailTaken[0]) {
+    const movedEmail = `moved${emailTaken[0].id.replace(/[^a-z0-9]/g, "").slice(0, 8)}@uss.school`;
+    await sql`update "user" set email = ${movedEmail}, "updatedAt" = now() where id = ${emailTaken[0].id}`;
+  }
+  await sql`
+    update profiles
+    set role = 'ADMIN', username = 'admin', full_name = 'Admin', active = true
+    where user_id = ${userId}
+  `;
+  await sql`
+    update "user"
+    set name = 'Admin', email = ${email}, "updatedAt" = now()
+    where id = ${userId}
+  `;
+  await upsertCredential(sql, userId, "admin");
 }
 
 function ensureRoster(sql: Sql) {
@@ -568,6 +628,7 @@ export const getSchoolMeta = createServerFn({ method: "GET" }).handler(async ():
   const sql = await getSql();
   await ensureRoster(sql).catch(() => undefined);
   await ensureTeacher(sql);
+  await ensureAdmin(sql);
   await purgeEndedQuestions(sql);
   const rows = await sql<{ school_name: string; has_admin: boolean }>`
     select s.school_name,

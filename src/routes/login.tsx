@@ -42,7 +42,7 @@ function LoginPage() {
   const [hasAdmin, setHasAdmin] = useState(true);
   const [schoolName, setSchoolName] = useState("D.U.H.S.S. THOOTHA");
   const [mode, setMode] = useState<"sign-in" | "setup">("sign-in");
-  const [username, setUsername] = useState(portal === "teacher" ? "teacher" : "");
+  const [username, setUsername] = useState(portal === "teacher" ? "teacher" : portal === "admin" ? "admin" : "");
   const [password, setPassword] = useState("");
   const [students, setStudents] = useState<StudentLogin[]>([]);
   const [fullName, setFullName] = useState("");
@@ -72,6 +72,10 @@ function LoginPage() {
     }
     if (portal === "teacher") {
       setUsername("teacher");
+      return;
+    }
+    if (portal === "admin") {
+      setUsername("admin");
       return;
     }
     setUsername("");
