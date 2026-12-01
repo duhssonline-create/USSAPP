@@ -523,8 +523,14 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
     from student_exam_attempts t
     join daily_exam_questions deq on deq.exam_id = t.exam_id
     join questions q on q.id = deq.question_id
+    join subjects s on s.id = q.subject_id
     left join student_answers a on a.attempt_id = t.id and a.question_id = q.id
     where t.id = ${attemptId}
+      and (
+        s.kind <> 'first_language'
+        or t.language_code = ''
+        or s.code = t.language_code
+      )
   `;
   let correct = 0;
   let incorrect = 0;
@@ -1636,8 +1642,9 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
     status: string;
     started_at: unknown;
     student_user_id: string;
+    language_code: string;
   }>`
-    select id, exam_id, status, started_at, student_user_id
+    select id, exam_id, status, started_at, student_user_id, language_code
     from student_exam_attempts where id = ${attemptId}
   `;
   const row = attempt[0];
@@ -1672,6 +1679,11 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
     left join question_translations tr on tr.question_id = q.id and tr.locale = ${locale}
     left join question_translations fb on fb.question_id = q.id and fb.locale = ${locale === "ml" ? "en" : "ml"}
     where deq.exam_id = ${row.exam_id}
+      and (
+        s.kind <> 'first_language'
+        or ${row.language_code} = ''
+        or s.code = ${row.language_code}
+      )
     order by deq.sort_order, q.id
   `;
   const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string }>`
@@ -1713,27 +1725,81 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
   };
 }
 
-export const openAttempt = createServerFn({ method: "POST" })
+export const examLanguageChoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((examId: number) => {
     const n = Number(examId);
     if (!Number.isInteger(n)) throw new Error("Missing examination.");
     return n;
   })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const me = await requireActive(sql, context.userId, ["STUDENT"]);
+    const languages = await sql<{ code: string; name_en: string; name_ml: string }>`
+      select s.code, s.name_en, s.name_ml
+      from daily_exam_questions deq
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      where deq.exam_id = ${data} and s.kind = 'first_language'
+      group by s.id, s.code, s.name_en, s.name_ml, s.sort_order
+      order by s.sort_order, s.code
+    `;
+    const attempt = await sql<{ language_code: string; status: string }>`
+      select language_code, status from student_exam_attempts
+      where exam_id = ${data} and student_user_id = ${me.user_id}
+    `;
+    return {
+      chosen: attempt[0]?.language_code ?? "",
+      submitted: attempt[0]?.status === "submitted",
+      options: languages.map((row) => ({ code: row.code, nameEn: row.name_en, nameMl: row.name_ml })),
+    };
+  });
+
+export const openAttempt = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { examId: number; languageCode?: string }) => {
+    const n = Number(input?.examId);
+    if (!Number.isInteger(n)) throw new Error("Missing examination.");
+    return { examId: n, languageCode: String(input?.languageCode ?? "").trim() };
+  })
   .handler(async ({ context, data }): Promise<AttemptPaper> => {
     const sql = await getSql();
     const me = await requireActive(sql, context.userId, ["STUDENT"]);
-    const exam = await loadExam(sql, data);
+    const exam = await loadExam(sql, data.examId);
     if (!exam || exam.status !== "published") throw new Error("This examination is not open.");
+    const languages = await sql<{ code: string }>`
+      select s.code
+      from daily_exam_questions deq
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      where deq.exam_id = ${data.examId} and s.kind = 'first_language'
+      group by s.code
+    `;
+    const codes = new Set(languages.map((row) => row.code));
     const now = new Date();
-    const existing = await sql<{ id: number; status: "in_progress" | "submitted"; started_at: unknown }>`
-      select id, status, started_at from student_exam_attempts
-      where exam_id = ${data} and student_user_id = ${me.user_id}
+    const existing = await sql<{
+      id: number;
+      status: "in_progress" | "submitted";
+      started_at: unknown;
+      language_code: string;
+    }>`
+      select id, status, started_at, language_code from student_exam_attempts
+      where exam_id = ${data.examId} and student_user_id = ${me.user_id}
     `;
     if (existing[0]?.status === "submitted") {
       throw new Error("You have already submitted this examination.");
     }
+    const picked = codes.has(data.languageCode) ? data.languageCode : "";
     if (existing[0]?.status === "in_progress") {
+      let language = existing[0].language_code;
+      if (codes.size > 0 && !language) {
+        if (!picked) throw new Error("Choose your language.");
+        await sql`
+          update student_exam_attempts set language_code = ${picked}
+          where id = ${existing[0].id} and language_code = ''
+        `;
+        language = picked;
+      }
       const deadline = deadlineFor(
         new Date(asIso(existing[0].started_at) ?? now.toISOString()),
         exam.duration_minutes,
@@ -1746,6 +1812,7 @@ export const openAttempt = createServerFn({ method: "POST" })
       }
       return buildPaper(sql, existing[0].id, me.medium);
     }
+    if (codes.size > 0 && !picked) throw new Error("Choose your language.");
     const phase = examPhase(
       {
         exam_date: asDay(exam.exam_date) ?? "",
@@ -1756,8 +1823,8 @@ export const openAttempt = createServerFn({ method: "POST" })
     );
     if (phase !== "open") throw new Error("This examination is not open.");
     const created = await sql<{ id: number }>`
-      insert into student_exam_attempts (exam_id, student_user_id)
-      values (${data}, ${me.user_id})
+      insert into student_exam_attempts (exam_id, student_user_id, language_code)
+      values (${data.examId}, ${me.user_id}, ${picked})
       on conflict (exam_id, student_user_id) do nothing
       returning id
     `;
@@ -1766,10 +1833,16 @@ export const openAttempt = createServerFn({ method: "POST" })
       (
         await sql<{ id: number }>`
           select id from student_exam_attempts
-          where exam_id = ${data} and student_user_id = ${me.user_id}
+          where exam_id = ${data.examId} and student_user_id = ${me.user_id}
         `
       )[0].id;
-    await audit(sql, context.userId, "start_exam", "attempt", String(attemptId), String(data));
+    if (!created[0] && picked) {
+      await sql`
+        update student_exam_attempts set language_code = ${picked}
+        where id = ${attemptId} and language_code = ''
+      `;
+    }
+    await audit(sql, context.userId, "start_exam", "attempt", String(attemptId), picked || String(data.examId));
     return buildPaper(sql, attemptId, me.medium);
   });
 
@@ -1822,7 +1895,15 @@ export const saveAnswer = createServerFn({ method: "POST" })
       select q.option_count
       from daily_exam_questions deq
       join questions q on q.id = deq.question_id
-      where deq.exam_id = ${attempt.exam_id} and deq.question_id = ${data.questionId}
+      join subjects s on s.id = q.subject_id
+      join student_exam_attempts t on t.id = ${data.attemptId}
+      where deq.exam_id = ${attempt.exam_id}
+        and deq.question_id = ${data.questionId}
+        and (
+          s.kind <> 'first_language'
+          or t.language_code = ''
+          or s.code = t.language_code
+        )
     `;
     if (!allowed[0]) throw new Error("That question is not on this paper.");
     const max = allowed[0].option_count === 3 ? 3 : 4;
@@ -1877,8 +1958,9 @@ export const getResult = createServerFn({ method: "POST" })
       student_user_id: string;
       submitted_at: unknown;
       auto_submitted: boolean;
+      language_code: string;
     }>`
-      select id, exam_id, status, student_user_id, submitted_at, auto_submitted
+      select id, exam_id, status, student_user_id, submitted_at, auto_submitted, language_code
       from student_exam_attempts where id = ${data.attemptId}
     `;
     const row = attempt[0];
@@ -1927,6 +2009,11 @@ export const getResult = createServerFn({ method: "POST" })
       join subjects s on s.id = q.subject_id
       left join student_answers a on a.question_id = q.id and a.attempt_id = ${row.id}
       where deq.exam_id = ${row.exam_id}
+        and (
+          s.kind <> 'first_language'
+          or ${row.language_code} = ''
+          or s.code = ${row.language_code}
+        )
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;
@@ -1965,6 +2052,11 @@ export const getResult = createServerFn({ method: "POST" })
       left join question_translations fb on fb.question_id = q.id and fb.locale <> ${locale}
       left join student_answers a on a.attempt_id = ${row.id} and a.question_id = q.id
       where deq.exam_id = ${row.exam_id}
+        and (
+          s.kind <> 'first_language'
+          or ${row.language_code} = ''
+          or s.code = ${row.language_code}
+        )
       order by deq.sort_order, q.id
     `;
     const optionRows = await sql<{ question_id: string; option_key: string; text_ml: string; text_en: string }>`

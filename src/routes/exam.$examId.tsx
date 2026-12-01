@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Figure } from "@/components/figure";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote } from "@/components/ui";
-import { openAttempt, saveAnswer, submitAttempt } from "@/lib/uss/api";
+import { examLanguageChoice, openAttempt, saveAnswer, submitAttempt } from "@/lib/uss/api";
 import { formatDay } from "@/lib/uss/school";
 import type { AttemptPaper, Medium, OptionKey } from "@/lib/uss/types";
 
@@ -21,6 +21,7 @@ function ExamPage() {
 function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   const navigate = useNavigate();
   const [paper, setPaper] = useState<AttemptPaper | null>(null);
+  const [languages, setLanguages] = useState<{ code: string; nameEn: string; nameMl: string }[] | null>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
@@ -31,29 +32,52 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
 
   useEffect(() => {
     let cancel = false;
-    openAttempt({ data: examId })
-      .then((next) => {
+    examLanguageChoice({ data: examId })
+      .then((choice) => {
         if (cancel) return;
-        if (next.submitted) {
-          void navigate({ to: "/result/$attemptId", params: { attemptId: String(next.attemptId) } });
+        if (choice.submitted) {
+          setError("You have already submitted this examination.");
           return;
         }
-        setPaper(next);
-        setAnswers(next.answers);
-        skew.current = new Date(next.serverNow).getTime() - Date.now();
+        if (choice.options.length > 0 && !choice.chosen) {
+          setLanguages(choice.options);
+          return;
+        }
+        return openAttempt({ data: { examId, languageCode: choice.chosen } }).then((next) => {
+          if (cancel) return;
+          if (next.submitted) {
+            void navigate({ to: "/result/$attemptId", params: { attemptId: String(next.attemptId) } });
+            return;
+          }
+          setPaper(next);
+          setAnswers(next.answers);
+          skew.current = new Date(next.serverNow).getTime() - Date.now();
+        });
       })
       .catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "Could not open the paper.";
-        if (message.includes("already submitted") || message.includes("Time is up")) {
-          setError(message);
-          return;
-        }
-        setError(message);
+        if (!cancel) setError(message);
       });
     return () => {
       cancel = true;
     };
   }, [examId, medium, navigate]);
+
+  function begin(languageCode: string) {
+    setError(null);
+    openAttempt({ data: { examId, languageCode } })
+      .then((next) => {
+        if (next.submitted) {
+          void navigate({ to: "/result/$attemptId", params: { attemptId: String(next.attemptId) } });
+          return;
+        }
+        setLanguages(null);
+        setPaper(next);
+        setAnswers(next.answers);
+        skew.current = new Date(next.serverNow).getTime() - Date.now();
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the paper."));
+  }
 
   useEffect(() => {
     if (!paper) return;
@@ -93,6 +117,37 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
       submitting.current = false;
       setError(e instanceof Error ? e.message : "Could not submit.");
     }
+  }
+
+  if (languages && !paper) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4">
+        <div>
+          <h1 className="text-3xl font-semibold text-navy">Choose your language</h1>
+          <p className="font-ml mt-2 text-lg text-navy">നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക</p>
+          <p className="mt-2 text-sm text-muted">
+            Only the language you choose is on your paper. The other optional languages are not marked.
+          </p>
+          <p className="font-ml mt-1 text-sm text-muted">
+            തിരഞ്ഞെടുത്ത ഭാഷയിലെ ചോദ്യങ്ങൾ മാത്രമേ വരികയുള്ളൂ. മറ്റ് ഓപ്ഷണൽ ഭാഷകൾ മാർക്കിൽ വരില്ല.
+          </p>
+        </div>
+        <div className="grid gap-3">
+          {languages.map((language) => (
+            <button
+              key={language.code}
+              type="button"
+              onClick={() => begin(language.code)}
+              className="rounded-lg border border-line bg-card px-4 py-4 text-left hover:border-sky-2"
+            >
+              <span className="block text-lg font-semibold text-navy">{language.nameEn}</span>
+              <span className="font-ml text-sm text-muted">{language.nameMl}</span>
+            </button>
+          ))}
+        </div>
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+      </div>
+    );
   }
 
   if (error && !paper) {
