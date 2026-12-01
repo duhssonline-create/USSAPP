@@ -389,12 +389,6 @@ function cleanName(raw: string): string {
   return name;
 }
 
-function optionImage(raw: unknown): string {
-  const value = String(raw ?? "").trim();
-  if (!value) return "";
-  return parseImage(value).data;
-}
-
 function parseImage(data: string): { mime: string; data: string } {
   const compact = data.trim();
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=\s]+)$/i.exec(compact);
@@ -413,8 +407,8 @@ function assertPublishable(input: QuestionInput) {
   }
   for (const key of keys) {
     const opt = input.options.find((o) => o.key === key);
-    if (!opt?.imageData.trim() && (!opt?.textMl.trim() || !opt.textEn.trim())) {
-      throw new Error(`Option ${key} needs text in both languages, or an image.`);
+    if (!opt?.textMl.trim() || !opt.textEn.trim()) {
+      throw new Error(`Option ${key} needs both Malayalam and English text.`);
     }
   }
 }
@@ -434,7 +428,6 @@ function parseQuestionInput(raw: unknown): QuestionInput {
       key,
       textMl: String(found?.textMl ?? "").slice(0, 800),
       textEn: String(found?.textEn ?? "").slice(0, 800),
-      imageData: optionImage(found?.imageData),
     };
   });
   const appear = b.appearOn ? String(b.appearOn).slice(0, 10) : null;
@@ -1112,8 +1105,8 @@ export const getQuestion = createServerFn({ method: "POST" })
     if (me.role === "TEACHER" && row.author_user_id !== me.user_id) {
       throw new Error("You can only open questions you created.");
     }
-    const options = await sql<{ option_key: OptionKey; text_ml: string; text_en: string; image_data: string }>`
-      select option_key, text_ml, text_en, image_data
+    const options = await sql<{ option_key: OptionKey; text_ml: string; text_en: string }>`
+      select option_key, text_ml, text_en
       from question_options
       where question_id = ${data}
       order by option_key
@@ -1125,12 +1118,7 @@ export const getQuestion = createServerFn({ method: "POST" })
       ...mapQuestion(row, me.user_id),
       explanationMl: row.explanation_ml,
       explanationEn: row.explanation_en,
-      options: options.map((o) => ({
-        key: o.option_key,
-        textMl: o.text_ml,
-        textEn: o.text_en,
-        imageData: o.image_data ?? "",
-      })),
+      options: options.map((o) => ({ key: o.option_key, textMl: o.text_ml, textEn: o.text_en })),
       imageData: image[0]?.data ?? null,
     };
   });
@@ -1165,8 +1153,8 @@ async function writeQuestionBody(sql: Sql, id: string, input: QuestionInput) {
   await sql`delete from question_options where question_id = ${id}`;
   for (const opt of input.options) {
     await sql`
-      insert into question_options (question_id, option_key, text_ml, text_en, image_data)
-      values (${id}, ${opt.key}, ${opt.textMl}, ${opt.textEn}, ${opt.imageData})
+      insert into question_options (question_id, option_key, text_ml, text_en)
+      values (${id}, ${opt.key}, ${opt.textMl}, ${opt.textEn})
     `;
   }
   if (input.imageAction === "clear") {
@@ -1274,8 +1262,8 @@ export const setQuestionStatus = createServerFn({ method: "POST" })
 async function getQuestionDetailForPublish(sql: Sql, id: string): Promise<QuestionInput> {
   const row = await loadQuestionRow(sql, id);
   if (!row) throw new Error("Question not found.");
-  const options = await sql<{ option_key: OptionKey; text_ml: string; text_en: string; image_data: string }>`
-    select option_key, text_ml, text_en, image_data from question_options where question_id = ${id}
+  const options = await sql<{ option_key: OptionKey; text_ml: string; text_en: string }>`
+    select option_key, text_ml, text_en from question_options where question_id = ${id}
   `;
   return {
     id,
@@ -1284,12 +1272,7 @@ async function getQuestionDetailForPublish(sql: Sql, id: string): Promise<Questi
     correctOption: row.correct_option,
     promptMl: row.prompt_ml,
     promptEn: row.prompt_en,
-    options: options.map((o) => ({
-      key: o.option_key,
-      textMl: o.text_ml,
-      textEn: o.text_en,
-      imageData: o.image_data ?? "",
-    })),
+    options: options.map((o) => ({ key: o.option_key, textMl: o.text_ml, textEn: o.text_en })),
     explanationMl: row.explanation_ml,
     explanationEn: row.explanation_en,
     difficulty: row.difficulty,
@@ -1715,8 +1698,8 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
       )
     order by deq.sort_order, q.id
   `;
-  const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string; image_data: string }>`
-    select o.question_id, o.option_key, o.text_ml, o.text_en, o.image_data
+  const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string }>`
+    select o.question_id, o.option_key, o.text_ml, o.text_en
     from question_options o
     join daily_exam_questions deq on deq.question_id = o.question_id
     where deq.exam_id = ${row.exam_id}
@@ -1748,7 +1731,6 @@ async function buildPaper(sql: Sql, attemptId: number, medium: Medium): Promise<
         .map((o) => ({
           key: o.option_key,
           text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
-          imageData: o.image_data ?? "",
         })),
     })),
     answers: answerMap,
@@ -2089,8 +2071,8 @@ export const getResult = createServerFn({ method: "POST" })
         )
       order by deq.sort_order, q.id
     `;
-    const optionRows = await sql<{ question_id: string; option_key: string; text_ml: string; text_en: string; image_data: string }>`
-      select question_id, option_key, text_ml, text_en, image_data
+    const optionRows = await sql<{ question_id: string; option_key: string; text_ml: string; text_en: string }>`
+      select question_id, option_key, text_ml, text_en
       from question_options
       where question_id in (
         select question_id from daily_exam_questions where exam_id = ${row.exam_id}
@@ -2137,7 +2119,6 @@ export const getResult = createServerFn({ method: "POST" })
           .map((o) => ({
             key: o.option_key,
             text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
-            imageData: o.image_data ?? "",
           })),
       })),
     };

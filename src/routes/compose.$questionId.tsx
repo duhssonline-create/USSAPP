@@ -21,7 +21,7 @@ const EMPTY: QuestionInput = {
   correctOption: "A",
   promptMl: "",
   promptEn: "",
-  options: ["A", "B", "C", "D"].map((key) => ({ key: key as OptionKey, textMl: "", textEn: "", imageData: "" })),
+  options: ["A", "B", "C", "D"].map((key) => ({ key: key as OptionKey, textMl: "", textEn: "" })),
   explanationMl: "",
   explanationEn: "",
   difficulty: "medium",
@@ -92,12 +92,7 @@ function Composer({
           promptEn: q.promptEn,
           options: ["A", "B", "C", "D"].slice(0, q.optionCount === 3 ? 3 : 4).map((key) => {
             const found = q.options.find((o) => o.key === key);
-            return {
-              key: key as OptionKey,
-              textMl: found?.textMl ?? "",
-              textEn: found?.textEn ?? "",
-              imageData: found?.imageData ?? "",
-            };
+            return { key: key as OptionKey, textMl: found?.textMl ?? "", textEn: found?.textEn ?? "" };
           }),
           explanationMl: q.explanationMl,
           explanationEn: q.explanationEn,
@@ -110,13 +105,6 @@ function Composer({
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the question."));
   }, [questionId, isNew, subjectLock, initialSubject]);
-
-  function setOptionImage(key: OptionKey, imageData: string) {
-    setForm((f) => ({
-      ...f,
-      options: f.options.map((o) => (o.key === key ? { ...o, imageData } : o)),
-    }));
-  }
 
   function patchOption(key: OptionKey, field: "textMl" | "textEn", value: string) {
     setForm((f) => ({
@@ -209,12 +197,7 @@ function Composer({
               const optionCount = Number(e.target.value) === 3 ? 3 : 4;
               const options = ["A", "B", "C", "D"].slice(0, optionCount).map((key) => {
                 const found = form.options.find((o) => o.key === key);
-                return {
-                  key: key as OptionKey,
-                  textMl: found?.textMl ?? "",
-                  textEn: found?.textEn ?? "",
-                  imageData: found?.imageData ?? "",
-                };
+                return { key: key as OptionKey, textMl: found?.textMl ?? "", textEn: found?.textEn ?? "" };
               });
               const correct = options.some((o) => o.key === form.correctOption) ? form.correctOption : "A";
               setForm({ ...form, optionCount, options, correctOption: correct });
@@ -236,7 +219,6 @@ function Composer({
           options={form.options}
           field="textMl"
           onOption={patchOption}
-          onImage={setOptionImage}
           explanation={form.explanationMl}
           onExplanation={(explanationMl) => setForm({ ...form, explanationMl })}
         />
@@ -354,36 +336,6 @@ function Composer({
   );
 }
 
-function readOptionImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const max = 640;
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        reject(new Error("Could not read that image."));
-        return;
-      }
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.85));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Could not read that image."));
-    };
-    img.src = url;
-  });
-}
-
 function LanguagePane({
   title,
   medium,
@@ -393,7 +345,6 @@ function LanguagePane({
   options,
   field,
   onOption,
-  onImage,
   explanation,
   onExplanation,
 }: {
@@ -405,7 +356,6 @@ function LanguagePane({
   options: QuestionInput["options"];
   field: "textMl" | "textEn";
   onOption: (key: OptionKey, field: "textMl" | "textEn", value: string) => void;
-  onImage?: (key: OptionKey, imageData: string) => void;
   explanation: string;
   onExplanation: (value: string) => void;
 }) {
@@ -426,35 +376,6 @@ function LanguagePane({
             value={option[field]}
             onChange={(e) => onOption(option.key, field, e.target.value)}
           />
-          {option.imageData ? (
-            <img src={option.imageData} alt="" className="mt-2 max-h-24 rounded-md border border-line bg-paper object-contain" />
-          ) : null}
-          {onImage ? (
-            <div className="mt-1 flex flex-wrap gap-2">
-              <label className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-line bg-paper px-3 text-xs font-semibold text-navy">
-                {option.imageData ? "Replace image" : "Add image"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const next = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!next) return;
-                    void readOptionImage(next)
-                      .then((dataUrl) => onImage(option.key, dataUrl))
-                      .catch(() => undefined);
-                  }}
-                />
-              </label>
-              {option.imageData ? (
-                <button type="button" className="text-xs font-semibold text-bad" onClick={() => onImage(option.key, "")}>
-                  Remove image
-                </button>
-              ) : null}
-              <span className="basis-full text-xs text-muted">For powers and symbols. The same image is used in both languages.</span>
-            </div>
-          ) : null}
         </Field>
       ))}
       <Field label="Explanation" hint="Shown only after answers are allowed.">

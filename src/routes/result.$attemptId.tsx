@@ -112,9 +112,6 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                   >
                     <span className="font-semibold">{option.key}. </span>
                     {option.text}
-                    {option.imageData ? (
-                      <img src={option.imageData} alt="" className="mt-1 max-h-28 rounded-md border border-line bg-card object-contain" />
-                    ) : null}
                     {yours ? " · your answer" : ""}
                     {key ? " · correct" : ""}
                   </li>
