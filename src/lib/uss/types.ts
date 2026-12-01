@@ -89,6 +89,7 @@ export type QuestionListItem = {
   mine: boolean;
   updatedAt: string;
   hasImage: boolean;
+  onPublishedExam: boolean;
 };
 
 export type QuestionDetail = QuestionListItem & {

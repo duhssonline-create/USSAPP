@@ -60,6 +60,9 @@ function ExamEditor({ examId }: { examId: string }) {
   }, [examId, isNew]);
 
   const visible = bank.filter((q) => {
+    if (picked.includes(q.id)) return false;
+    if (q.onPublishedExam) return false;
+    if (q.appearOn && q.appearOn !== examDate) return false;
     const needle = search.trim().toLowerCase();
     if (!needle) return true;
     return q.promptEn.toLowerCase().includes(needle) || q.id.toLowerCase().includes(needle) || q.subjectName.toLowerCase().includes(needle);

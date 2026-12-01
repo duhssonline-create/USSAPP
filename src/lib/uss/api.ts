@@ -1062,7 +1062,12 @@ const questionSelect = `
          coalesce(ml.prompt, '') as prompt_ml,
          coalesce(en.prompt, '') as prompt_en,
          p.full_name as author_name,
-         exists(select 1 from question_images i where i.question_id = q.id) as has_image
+         exists(select 1 from question_images i where i.question_id = q.id) as has_image,
+         exists(
+           select 1 from daily_exam_questions deq
+           join daily_exams e on e.id = deq.exam_id
+           where deq.question_id = q.id and e.status = 'published'
+         ) as on_published_exam
   from questions q
   join subjects s on s.id = q.subject_id
   join profiles p on p.user_id = q.author_user_id
@@ -1087,6 +1092,7 @@ type QRow = {
   prompt_en: string;
   author_name: string;
   has_image: boolean;
+  on_published_exam: boolean;
 };
 
 function mapQuestion(row: QRow, viewer: string): QuestionListItem {
@@ -1105,6 +1111,7 @@ function mapQuestion(row: QRow, viewer: string): QuestionListItem {
     mine: row.author_user_id === viewer,
     updatedAt: asIso(row.updated_at) ?? "",
     hasImage: Boolean(row.has_image),
+    onPublishedExam: Boolean(row.on_published_exam),
   };
 }
 
