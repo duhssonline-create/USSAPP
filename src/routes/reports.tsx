@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { Button, Field, PageIntro, TextInput } from "@/components/ui";
+import { Button, Field, TextInput } from "@/components/ui";
 import { getReports } from "@/lib/uss/api";
-import { addDays, formatDay, todayIst } from "@/lib/uss/school";
+import { formatDay, todayIst } from "@/lib/uss/school";
 import type { ReportBundle } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/reports")({ component: ReportsPage });
@@ -17,14 +16,19 @@ function ReportsPage() {
   );
 }
 
+function markText(marks: number, maxMarks: number) {
+  const left = Number.isInteger(marks) ? String(marks) : String(marks);
+  const right = Number.isInteger(maxMarks) ? String(maxMarks) : String(maxMarks);
+  return maxMarks > 0 ? `${left}/${right}` : left;
+}
+
 function Reports() {
-  const [from, setFrom] = useState(addDays(todayIst(), -30));
-  const [to, setTo] = useState(todayIst());
+  const [day, setDay] = useState(todayIst());
   const [report, setReport] = useState<ReportBundle | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function load(nextFrom = from, nextTo = to) {
-    return getReports({ data: { from: nextFrom, to: nextTo } }).then(setReport);
+  function load(next = day) {
+    return getReports({ data: { from: next, to: next } }).then(setReport);
   }
 
   useEffect(() => {
@@ -33,97 +37,63 @@ function Reports() {
 
   function exportCsv() {
     if (!report) return;
-    const lines = [
-      "Section,Name,Date,Attempts or answered,Score",
-      ...report.byDate.map((r) => `Date,${csv(r.title)},${r.examDate},${r.attempts},${r.average}`),
-      ...report.bySubject.map((r) => `Subject,${csv(r.nameEn)},,${r.answered},${r.correct}`),
-      ...report.students.map((r) => `Student,${csv(r.name)},${r.username},${r.exams},${r.average}`),
-    ];
+    const lines = ["Rank,Name,Mark", ...report.students.map((row, index) => `${index + 1},${csv(row.name)},${markText(row.marks, row.maxMarks)}`)];
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `uss-report-${from}-to-${to}.csv`;
+    a.download = `uss-marks-${day}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  const chart = (report?.bySubject ?? []).map((row) => ({
-    name: row.nameEn,
-    accuracy: row.answered ? Math.round((row.correct / row.answered) * 100) : 0,
-  }));
+  const rows = report?.students ?? [];
 
   return (
-    <div className="space-y-5">
-      <PageIntro kicker="Reports" title="How the school is doing" lede="Filter by date, export a spreadsheet, or print this page as a PDF." />
+    <div className="mx-auto max-w-xl space-y-5">
+      <header className="text-center">
+        <p className="text-sm font-semibold tracking-[0.14em] text-navy uppercase">D.U.H.S.S THOOTHA</p>
+        <h1 className="mt-1 text-2xl font-semibold text-navy">USS Daily Practice Test</h1>
+        <p className="mt-1 text-sm text-muted">{formatDay(day)}</p>
+      </header>
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       <form
-        className="flex flex-wrap items-end gap-3 no-print"
+        className="flex flex-wrap items-end justify-center gap-3 no-print"
         onSubmit={(e) => {
           e.preventDefault();
           load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load."));
         }}
       >
-        <Field label="From">
-          <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Field label="Date">
+          <TextInput type="date" value={day} onChange={(e) => setDay(e.target.value)} />
         </Field>
-        <Field label="To">
-          <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </Field>
-        <Button type="submit">Update</Button>
+        <Button type="submit">Show</Button>
         <Button variant="secondary" onClick={exportCsv}>
-          Export Excel
+          Export
         </Button>
         <Button variant="secondary" onClick={() => window.print()}>
-          Print / PDF
+          Print
         </Button>
       </form>
-      {chart.length ? (
-        <div className="h-64 rounded-lg border border-line bg-card p-3">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chart}>
-              <XAxis dataKey="name" tick={{ fontSize: 12 }} interval={0} angle={-20} height={50} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Bar dataKey="accuracy" fill="var(--color-navy-2)" radius={4} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      ) : null}
-      <section>
-        <h2 className="text-lg font-semibold text-navy">By date</h2>
-        <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-card">
-          {report?.byDate.map((row) => (
-            <li key={`${row.examDate}-${row.title}`} className="flex justify-between gap-3 px-4 py-3 text-sm">
-              <span>
-                <span className="font-semibold text-navy">{row.title}</span>
-                <span className="block text-muted">{formatDay(row.examDate)}</span>
-              </span>
-              <span className="tabular-nums">{row.attempts} papers · {row.average}%</span>
-            </li>
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th className="w-12 py-2 font-semibold text-muted">No.</th>
+            <th className="py-2 font-semibold text-navy">Student</th>
+            <th className="py-2 text-right font-semibold text-navy">Mark</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={row.username} className="border-b border-line">
+              <td className="py-2 tabular-nums text-muted">{index + 1}</td>
+              <td className="py-2 font-semibold text-navy">{row.name}</td>
+              <td className="py-2 text-right tabular-nums">{markText(row.marks, row.maxMarks)}</td>
+            </tr>
           ))}
-        </ul>
-      </section>
-      <section>
-        <h2 className="text-lg font-semibold text-navy">Students</h2>
-        <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-card">
-          {report?.students.map((row) => (
-            <li key={row.username} className="flex items-center justify-between px-4 py-3 text-sm">
-              <span>
-                <span className="font-semibold text-navy">{row.name}</span>
-                <span className="ml-2 text-muted">{row.username}</span>
-              </span>
-              <span className="tabular-nums">{row.exams} · {row.average}%</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-xs text-muted">
-          Open a student’s paper from their own result link after they submit. Individual answer keys respect the paper’s reveal setting.
-        </p>
-        <Link to="/student" className="no-print text-sm font-semibold text-navy underline">
-          Student desk preview is not available on an administrator account.
-        </Link>
-      </section>
+        </tbody>
+      </table>
+      {report && rows.length === 0 ? <p className="text-center text-sm text-muted">No marks for this day.</p> : null}
     </div>
   );
 }

@@ -2306,14 +2306,21 @@ export const getReports = createServerFn({ method: "POST" })
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;
-    const students = await sql<{ name: string; username: string; exams: number; average: unknown }>`
-      select p.full_name as name, p.username, count(r.id)::int as exams, avg(r.percentage) as average
+    const students = await sql<{ name: string; username: string; exams: number; average: unknown; marks: unknown; max_marks: unknown }>`
+      select p.full_name as name, p.username,
+             count(r.id)::int as exams,
+             avg(r.percentage) as average,
+             coalesce(sum(r.marks), 0) as marks,
+             coalesce(sum(r.max_marks), 0) as max_marks
       from results r
       join profiles p on p.user_id = r.student_user_id
       join daily_exams e on e.id = r.exam_id
       where e.exam_date between ${data.from} and ${data.to}
       group by p.user_id, p.full_name, p.username
-      order by avg(r.percentage) desc
+      order by
+        case when sum(r.max_marks) = 0 then 0 else sum(r.marks) / sum(r.max_marks) end desc,
+        sum(r.marks) desc,
+        p.full_name
     `;
     return {
       byDate: byDate.map((r) => ({
@@ -2333,6 +2340,8 @@ export const getReports = createServerFn({ method: "POST" })
         username: s.username,
         exams: s.exams,
         average: round2(asNum(s.average)),
+        marks: round2(asNum(s.marks)),
+        maxMarks: round2(asNum(s.max_marks)),
       })),
     };
   });
