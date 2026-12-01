@@ -214,9 +214,12 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
           <p className="text-sm font-semibold text-muted">
             Question {question.number} of {paper.questions.length}
           </p>
-          <h2 lang={question.rtl ? "ar" : medium} className={`mt-3 text-xl font-semibold text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
+          <div
+            lang={question.rtl ? "ar" : medium}
+            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}
+          >
             {question.prompt || "This question has no text yet."}
-          </h2>
+          </div>
           {question.hasImage ? <Figure questionId={question.id} /> : null}
           <div className="mt-5 space-y-2">
             {question.options.map((option) => {
@@ -235,9 +238,8 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                     {option.key}
                   </span>
-                  <span lang={question.rtl ? "ar" : medium} className={`pt-1 text-base ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
+                  <span lang={question.rtl ? "ar" : medium} className={`pt-1 text-base whitespace-pre-line ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
                     {option.text}
-                  </span>
                   </span>
                 </button>
               );

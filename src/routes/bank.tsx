@@ -104,8 +104,8 @@ function Bank({ role }: { role: Role }) {
                   {row.id} · {row.subjectName}
                   {row.appearOn ? ` · ${formatDay(row.appearOn)}` : ""}
                 </p>
-                <p className="mt-1 font-semibold text-navy">{row.promptEn || "English text not written yet"}</p>
-                <p className="font-ml text-sm text-muted">{row.promptMl || "മലയാളം എഴുതിയിട്ടില്ല"}</p>
+                <p className="mt-1 line-clamp-3 font-semibold whitespace-pre-line text-navy">{row.promptEn || "English text not written yet"}</p>
+                <p className="font-ml line-clamp-3 text-sm whitespace-pre-line text-muted">{row.promptMl || "മലയാളം എഴുതിയിട്ടില്ല"}</p>
                 <p className="mt-1 text-xs text-muted">
                   {row.authorName} · {row.difficulty} · answer {row.correctOption}
                   {row.hasImage ? " · figure" : ""}

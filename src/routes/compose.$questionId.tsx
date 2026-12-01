@@ -364,8 +364,8 @@ function LanguagePane({
   return (
     <section className="space-y-3 rounded-lg border border-line bg-card p-4" dir={dir}>
       <h2 className={`text-lg font-semibold text-navy ${medium === "ml" && !rtl ? "font-ml" : ""}`}>{title}</h2>
-      <Field label="Question">
-        <TextArea lang={rtl ? "ar" : medium} dir={dir} className={script} value={prompt} onChange={(e) => onPrompt(e.target.value)} />
+      <Field label="Question" hint="Press Enter for the next line. A poem, a paragraph, and the question number stay in this box.">
+        <TextArea lang={rtl ? "ar" : medium} dir={dir} rows={12} className={`${script} min-h-64`} value={prompt} onChange={(e) => onPrompt(e.target.value)} />
       </Field>
       {options.map((option) => (
         <Field key={option.key} label={`Option ${option.key}`}>
