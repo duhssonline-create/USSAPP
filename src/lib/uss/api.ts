@@ -340,7 +340,7 @@ async function ensureSharedTeacher(sql: Sql) {
       where user_id = ${userId}
     `;
   }
-  await upsertCredential(sql, userId, "99999999");
+  await upsertCredential(sql, userId, "1234");
   await sql`
     insert into teacher_subjects (teacher_user_id, subject_id)
     select ${userId}, id from subjects where active = true

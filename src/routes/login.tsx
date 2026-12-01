@@ -23,7 +23,7 @@ export const Route = createFileRoute("/login")({
 const COPY: Record<Portal, { title: string; lede: string }> = {
   student: {
     title: "Student Login",
-    lede: "Choose your name. The password is password.",
+    lede: "Choose your name.",
   },
   teacher: {
     title: "Teacher Login",
@@ -43,9 +43,7 @@ function LoginPage() {
   const [schoolName, setSchoolName] = useState("D.U.H.S.S. THOOTHA");
   const [mode, setMode] = useState<"sign-in" | "setup">("sign-in");
   const [username, setUsername] = useState(portal === "teacher" ? "teacher" : "");
-  const [password, setPassword] = useState(
-    portal === "teacher" ? "99999999" : portal === "student" ? "password" : "",
-  );
+  const [password, setPassword] = useState("");
   const [students, setStudents] = useState<StudentLogin[]>([]);
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +62,6 @@ function LoginPage() {
 
   useEffect(() => {
     if (portal === "student") {
-      setPassword("password");
       listStudentLogins()
         .then((rows) => {
           setStudents(rows);
@@ -75,7 +72,6 @@ function LoginPage() {
     }
     if (portal === "teacher") {
       setUsername("teacher");
-      setPassword("99999999");
       return;
     }
     setUsername("");
@@ -272,12 +268,7 @@ function LoginPage() {
                   </Field>
                 )}
                 <Field label="Password">
-                  <TextInput
-                    type={portal === "teacher" ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
+                  <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
                 </Field>
                 {error ? <ErrorNote>{error}</ErrorNote> : null}
                 <Button type="submit" disabled={busy} className="w-full">

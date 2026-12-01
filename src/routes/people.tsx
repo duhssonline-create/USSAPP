@@ -45,7 +45,7 @@ function People() {
       <PageIntro
         kicker="People"
         title="Accounts"
-        lede="Enter a student’s name and class. Their password is password, and they pick their name from the login list."
+        lede="Enter a student’s name and class. They pick their name from the login list."
       />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <form
@@ -64,7 +64,7 @@ function People() {
           <TextInput value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
         </Field>
         {form.role === "STUDENT" ? (
-          <Field label="Class" hint="For example 7A. The login password will be password.">
+          <Field label="Class" hint="For example 7A.">
             <TextInput value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} required />
           </Field>
         ) : (
@@ -232,7 +232,7 @@ function PersonCard({
             </Button>
           </div>
           <Field label="New password" hint="Replaces the old one and signs them out.">
-            <TextInput type="text" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </Field>
           <div className="flex items-end">
             <Button
