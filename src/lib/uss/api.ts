@@ -1723,6 +1723,38 @@ export const clearExamAttempts = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const publishExam = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: number) => {
+    const n = Number(id);
+    if (!Number.isInteger(n)) throw new Error("Missing examination.");
+    return n;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    const exam = await loadExam(sql, data);
+    if (!exam) throw new Error("Examination not found.");
+    await sql`update daily_exams set status = 'published', updated_at = now() where id = ${data}`;
+    await audit(sql, context.userId, "publish_exam", "exam", String(data), "");
+    return { ok: true };
+  });
+
+export const deleteExam = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: number) => {
+    const n = Number(id);
+    if (!Number.isInteger(n)) throw new Error("Missing examination.");
+    return n;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    await sql`delete from daily_exams where id = ${data}`;
+    await audit(sql, context.userId, "delete_exam", "exam", String(data), "");
+    return { ok: true };
+  });
+
 export const getStudentHome = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<StudentHome> => {

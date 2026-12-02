@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { Badge, EmptyNote, PageIntro } from "@/components/ui";
-import { listExams } from "@/lib/uss/api";
+import { Badge, Button, EmptyNote, PageIntro } from "@/components/ui";
+import { deleteExam, listExams, publishExam } from "@/lib/uss/api";
 import { formatDay, formatWhen } from "@/lib/uss/school";
 import type { ExamSummary } from "@/lib/uss/types";
 
@@ -25,11 +25,31 @@ function SchedulePage() {
 function Schedule() {
   const [rows, setRows] = useState<ExamSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   useEffect(() => {
     listExams()
       .then(setRows)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load the schedule."));
   }, []);
+
+  function publish(id: number) {
+    setBusyId(id);
+    setError(null);
+    publishExam({ data: id })
+      .then(() => setRows((list) => list?.map((row) => (row.id === id ? { ...row, status: "published" } : row)) ?? null))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not publish the paper."))
+      .finally(() => setBusyId(null));
+  }
+
+  function remove(id: number) {
+    if (!window.confirm("Remove this paper? Marks for it will be deleted.")) return;
+    setBusyId(id);
+    setError(null);
+    deleteExam({ data: id })
+      .then(() => setRows((list) => list?.filter((row) => row.id !== id) ?? null))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not remove the paper."))
+      .finally(() => setBusyId(null));
+  }
 
   return (
     <div className="space-y-4">
@@ -59,13 +79,21 @@ function Schedule() {
                   {row.endsAt ? ` to ${formatWhen(row.endsAt)}` : ""}
                 </p>
               </Link>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={row.status === "published" ? "good" : row.status === "cancelled" ? "bad" : "neutral"}>{row.status}</Badge>
                 {row.status !== "cancelled" ? (
                   <Link to="/preview/$examId" params={{ examId: String(row.id) }} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold text-navy">
                     Check
                   </Link>
                 ) : null}
+                {row.status !== "published" ? (
+                  <Button className="px-3" disabled={busyId === row.id} onClick={() => publish(row.id)}>
+                    Publish
+                  </Button>
+                ) : null}
+                <Button variant="danger" className="px-3" disabled={busyId === row.id} onClick={() => remove(row.id)}>
+                  Remove
+                </Button>
               </div>
             </div>
           </li>
