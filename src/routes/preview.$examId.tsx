@@ -21,6 +21,7 @@ function PreviewPage() {
 
 function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TEACHER"; medium: Medium }) {
   const [paper, setPaper] = useState<PreviewPaper | null>(null);
+  const [view, setView] = useState<Medium>(medium);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -28,10 +29,11 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
   const back = role === "ADMIN" ? "/schedule" : "/teacher";
 
   useEffect(() => {
-    previewExam({ data: { examId, medium } })
+    setError(null);
+    previewExam({ data: { examId, medium: view } })
       .then(setPaper)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open this paper."));
-  }, [examId, medium]);
+  }, [examId, view]);
 
   if (error) {
     return (
@@ -61,12 +63,28 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
         <p className="text-xs font-semibold tracking-[0.14em] text-sky-2 uppercase">Check only · not saved</p>
         <h1 className="mt-1 text-2xl font-semibold text-navy">{paper.title}</h1>
         <p className="text-sm text-muted">{formatDay(paper.examDate)} · {paper.status}</p>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setView("en")}
+            className={view === "en" ? "min-h-11 rounded-md bg-navy px-4 text-sm font-semibold text-on-navy" : "min-h-11 rounded-md border border-line bg-card px-4 text-sm font-semibold text-navy"}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("ml")}
+            className={view === "ml" ? "font-ml min-h-11 rounded-md bg-navy px-4 text-sm font-semibold text-on-navy" : "font-ml min-h-11 rounded-md border border-line bg-card px-4 text-sm font-semibold text-navy"}
+          >
+            മലയാളം
+          </button>
+        </div>
       </div>
       <article className="rounded-lg border border-line bg-card p-4 sm:p-6" dir={question.rtl ? "rtl" : "ltr"}>
         <p className="text-sm font-semibold text-muted">
           Question {question.number} of {paper.questions.length}
         </p>
-        <div className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
+        <div className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : view === "ml" ? "font-ml" : ""}`}>
           <MathText text={question.prompt || "This question has no text yet."} />
         </div>
         {question.hasImage ? <Figure questionId={question.id} /> : null}
@@ -87,7 +105,7 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                   {option.key}
                 </span>
-                <span className="pt-1 text-base whitespace-pre-line"><MathText text={option.text} /></span>
+                <span className={`pt-1 text-base whitespace-pre-line ${question.rtl ? "text-right" : view === "ml" ? "font-ml" : ""}`}><MathText text={option.text} /></span>
               </button>
             );
           })}
