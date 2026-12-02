@@ -1118,11 +1118,15 @@ function mapQuestion(row: QRow, viewer: string): QuestionListItem {
 
 export const listQuestions = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { subjectId?: number | null; status?: string | null; search?: string }) => ({
-    subjectId: input?.subjectId ? Number(input.subjectId) : null,
-    status: input?.status ? String(input.status) : null,
-    search: String(input?.search ?? "").slice(0, 80),
-  }))
+  .validator((input: { subjectId?: number | null; status?: string | null; search?: string; appearOn?: string | null }) => {
+    const appearOn = String(input?.appearOn ?? "").slice(0, 10);
+    return {
+      subjectId: input?.subjectId ? Number(input.subjectId) : null,
+      status: input?.status ? String(input.status) : null,
+      search: String(input?.search ?? "").slice(0, 80),
+      appearOn: /^\d{4}-\d{2}-\d{2}$/.test(appearOn) ? appearOn : null,
+    };
+  })
   .handler(async ({ context, data }): Promise<QuestionListItem[]> => {
     const sql = await getSql();
     await purgeEndedQuestions(sql);
@@ -1141,7 +1145,10 @@ export const listQuestions = createServerFn({ method: "POST" })
       params.push(data.status);
       where.push(`q.status = $${params.length}`);
     }
-    const needle = data.search.trim().replace(/[%_]/g, "");
+    if (data.appearOn) {
+      params.push(data.appearOn);
+      where.push(`q.appear_on = $${params.length}::date`);
+    }
     if (needle) {
       params.push(`%${needle}%`);
       const n = params.length;

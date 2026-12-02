@@ -29,6 +29,7 @@ function Bank({ role }: { role: Role }) {
   const [subjectId, setSubjectId] = useState("");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [appearOn, setAppearOn] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -38,6 +39,7 @@ function Bank({ role }: { role: Role }) {
           subjectId: subjectId ? Number(subjectId) : null,
           status: status || null,
           search,
+          appearOn: role === "ADMIN" ? appearOn || null : null,
         },
       }),
       listSubjects(),
@@ -48,7 +50,7 @@ function Bank({ role }: { role: Role }) {
 
   useEffect(() => {
     load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load questions."));
-  }, [subjectId, status]);
+  }, [subjectId, status, appearOn]);
 
   return (
     <div className="space-y-4">
@@ -79,6 +81,9 @@ function Bank({ role }: { role: Role }) {
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-64"
         />
+        {role === "ADMIN" ? (
+          <TextInput type="date" value={appearOn} onChange={(e) => setAppearOn(e.target.value)} className="max-w-44" aria-label="Show on date" />
+        ) : null}
         <Button
           variant="secondary"
           onClick={() => load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Search failed."))}
