@@ -8,6 +8,52 @@ import type { ExamStatus, QuestionListItem, RevealMode } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/schedule/$examId")({ component: ExamEditorPage });
 
+const SUBJECT_HEADINGS = [
+  "Malayalam BT",
+  "Maths",
+  "English",
+  "Science",
+  "Social",
+  "Current affairs",
+  "Malayalam AT",
+  "Sanskrit",
+  "Arabic",
+  "Urdu",
+];
+
+function subjectRank(name: string) {
+  const n = name.toLowerCase();
+  if (n.includes("malayalam") && (n.includes("bt") || n.includes("b.t"))) return 0;
+  if (n.includes("math")) return 1;
+  if (n.includes("english")) return 2;
+  if (n.includes("social")) return 4;
+  if (n.includes("science")) return 3;
+  if (n.includes("current")) return 5;
+  if (n.includes("malayalam") && (n.includes("at") || n.includes("a.t"))) return 6;
+  if (n.includes("sanskrit") || n.includes("sanskit")) return 7;
+  if (n.includes("arabic") || n.includes("arab")) return 8;
+  if (n.includes("urdu")) return 9;
+  return 50;
+}
+
+function groupQuestions(questions: QuestionListItem[]) {
+  const buckets = new Map<string, { label: string; rank: number; items: QuestionListItem[] }>();
+  for (const question of questions) {
+    const rank = subjectRank(question.subjectName);
+    const label = SUBJECT_HEADINGS[rank] ?? question.subjectName;
+    const key = rank < 50 ? String(rank) : question.subjectName;
+    const bucket = buckets.get(key) ?? { label, rank, items: [] };
+    bucket.items.push(question);
+    buckets.set(key, bucket);
+  }
+  return [...buckets.values()]
+    .map((bucket) => ({
+      ...bucket,
+      items: [...bucket.items].sort((a, b) => a.id.localeCompare(b.id)),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+}
+
 function ExamEditorPage() {
   const { examId } = Route.useParams();
   return (
@@ -67,6 +113,7 @@ function ExamEditor({ examId }: { examId: string }) {
     if (!needle) return true;
     return q.promptEn.toLowerCase().includes(needle) || q.id.toLowerCase().includes(needle) || q.subjectName.toLowerCase().includes(needle);
   });
+  const sections = groupQuestions(visible);
 
   function move(id: string, dir: -1 | 1) {
     setPicked((list) => {
@@ -169,23 +216,29 @@ function ExamEditor({ examId }: { examId: string }) {
         <Field label="Add a published question">
           <TextInput value={search} placeholder="Search" onChange={(e) => setSearch(e.target.value)} />
         </Field>
-        <ul className="mt-2 max-h-80 space-y-1 overflow-auto">
-          {visible.slice(0, 40).map((q) => (
-            <li key={q.id}>
-              <button
-                type="button"
-                disabled={picked.includes(q.id)}
-                onClick={() => setPicked([...picked, q.id])}
-                className="flex w-full min-h-11 items-center justify-between rounded-md border border-line bg-card px-3 text-left text-sm disabled:opacity-50"
-              >
-                <span>
-                  <span className="font-semibold text-navy">{q.id}</span> {q.subjectName} · {q.promptEn.slice(0, 90)}
-                </span>
-                <span className="text-xs text-muted">{q.appearOn ? formatDay(q.appearOn) : ""}</span>
-              </button>
-            </li>
+        <div className="mt-2 max-h-[36rem] space-y-4 overflow-auto">
+          {sections.map((section) => (
+            <div key={section.label}>
+              <h3 className="sticky top-0 bg-paper px-1 py-1 text-sm font-semibold text-navy">{section.label}</h3>
+              <ul className="space-y-1">
+                {section.items.map((q) => (
+                  <li key={q.id}>
+                    <button
+                      type="button"
+                      onClick={() => setPicked([...picked, q.id])}
+                      className="flex w-full min-h-11 items-center justify-between rounded-md border border-line bg-card px-3 text-left text-sm"
+                    >
+                      <span>
+                        <span className="font-semibold text-navy">{q.id}</span> {q.promptEn.replace(/\s+/g, " ").slice(0, 90)}
+                      </span>
+                      <span className="text-xs text-muted">{q.appearOn ? formatDay(q.appearOn) : ""}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       </section>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void save()}>
