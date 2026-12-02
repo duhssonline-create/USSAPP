@@ -65,8 +65,16 @@ function Composer({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isNew = questionId === "new";
+
+  useEffect(() => {
+    const stored = sessionStorage.getItem("uss-compose-notice");
+    if (!stored) return;
+    sessionStorage.removeItem("uss-compose-notice");
+    setNotice(stored);
+  }, []);
 
   useEffect(() => {
     listSubjects()
@@ -116,6 +124,7 @@ function Composer({
   async function save(nextStatus: QuestionInput["status"]) {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const saved = await saveQuestion({
         data: {
@@ -127,10 +136,29 @@ function Composer({
       });
       const next: QuestionInput["status"] =
         saved.status === "published" || saved.status === "review" ? saved.status : "draft";
-      if (isNew) {
-        void navigate({ to: "/compose/$questionId", params: { questionId: saved.id } });
+      if (nextStatus === "draft") {
+        setForm((f) => ({ ...f, id: saved.id, status: next, imageAction: "keep" }));
+        setNotice("Draft saved. Publish the question when it is ready.");
+        return;
       }
-      setForm((f) => ({ ...f, id: saved.id, status: next, imageAction: "keep" }));
+      const subjectId = Number(form.subjectId);
+      setForm({
+        ...EMPTY,
+        subjectId,
+        appearOn: form.appearOn,
+        options: EMPTY.options.map((option) => ({ ...option })),
+      });
+      setImagePreview(null);
+      setFile(null);
+      const message =
+        next === "published"
+          ? "Published. The form is clear for the next question."
+          : "Sent for approval. The form is clear for the next question.";
+      setNotice(message);
+      if (!isNew) {
+        sessionStorage.setItem("uss-compose-notice", message);
+        void navigate({ to: "/compose/$questionId", params: { questionId: "new" }, search: { subject: subjectId } });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save.");
     } finally {
@@ -164,6 +192,7 @@ function Composer({
     <div className="space-y-5">
       <PageIntro kicker={isNew ? "New question" : form.id} title="One question, two languages" />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {notice ? <p className="rounded-md bg-sky px-4 py-3 text-sm font-semibold text-navy">{notice}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Subject">
           <SelectInput
