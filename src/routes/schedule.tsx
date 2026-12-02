@@ -48,21 +48,26 @@ function Schedule() {
       {rows && rows.length === 0 ? <EmptyNote>No papers yet. Create today’s practice.</EmptyNote> : null}
       <ul className="space-y-2">
         {rows?.map((row) => (
-          <li key={row.id}>
-            <Link to="/schedule/$examId" params={{ examId: String(row.id) }} className="block rounded-lg border border-line bg-card p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-sky-2 uppercase">{formatDay(row.examDate)}</p>
-                  <p className="text-lg font-semibold text-navy">{row.title}</p>
-                  <p className="text-sm text-muted">
-                    {row.questionCount} questions · {row.durationMinutes} min · {row.attemptCount} attempts
-                    {row.startsAt ? ` · ${formatWhen(row.startsAt)}` : ""}
-                    {row.endsAt ? ` to ${formatWhen(row.endsAt)}` : ""}
-                  </p>
-                </div>
+          <li key={row.id} className="rounded-lg border border-line bg-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link to="/schedule/$examId" params={{ examId: String(row.id) }} className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-sky-2 uppercase">{formatDay(row.examDate)}</p>
+                <p className="text-lg font-semibold text-navy">{row.title}</p>
+                <p className="text-sm text-muted">
+                  {row.questionCount} questions · {row.durationMinutes} min · {row.attemptCount} attempts
+                  {row.startsAt ? ` · ${formatWhen(row.startsAt)}` : ""}
+                  {row.endsAt ? ` to ${formatWhen(row.endsAt)}` : ""}
+                </p>
+              </Link>
+              <div className="flex items-center gap-2">
                 <Badge tone={row.status === "published" ? "good" : row.status === "cancelled" ? "bad" : "neutral"}>{row.status}</Badge>
+                {row.status !== "cancelled" ? (
+                  <Link to="/preview/$examId" params={{ examId: String(row.id) }} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold text-navy">
+                    Check
+                  </Link>
+                ) : null}
               </div>
-            </Link>
+            </div>
           </li>
         ))}
       </ul>

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { EmptyNote, PageIntro } from "@/components/ui";
-import { getTeacherBoard } from "@/lib/uss/api";
-import { kindLabel } from "@/lib/uss/school";
-import type { StudentPerf, SubjectPerf, SubjectRef } from "@/lib/uss/types";
+import { getTeacherBoard, listExams } from "@/lib/uss/api";
+import { formatDay, kindLabel } from "@/lib/uss/school";
+import type { ExamSummary, StudentPerf, SubjectPerf, SubjectRef } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/teacher")({ component: TeacherPage });
 
@@ -18,12 +18,16 @@ function TeacherPage() {
 
 function TeacherDesk({ subjects }: { subjects: SubjectRef[] }) {
   const [board, setBoard] = useState<{ subjects: SubjectPerf[]; students: StudentPerf[] } | null>(null);
+  const [papers, setPapers] = useState<ExamSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getTeacherBoard()
       .then(setBoard)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load performance."));
+    listExams()
+      .then(setPapers)
+      .catch(() => setPapers([]));
   }, []);
 
   return (
@@ -54,6 +58,27 @@ function TeacherDesk({ subjects }: { subjects: SubjectRef[] }) {
         </ul>
       )}
       {error ? <p className="text-sm text-bad">{error}</p> : null}
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold text-navy">Check a published paper</h2>
+        {papers.length === 0 ? <EmptyNote>Published papers appear here so you can check them.</EmptyNote> : null}
+        <ul className="space-y-2">
+          {papers.map((paper) => (
+            <li key={paper.id}>
+              <Link
+                to="/preview/$examId"
+                params={{ examId: String(paper.id) }}
+                className="flex items-center justify-between rounded-lg border border-line bg-card px-4 py-3"
+              >
+                <span>
+                  <span className="block text-xs font-semibold text-sky-2 uppercase">{formatDay(paper.examDate)}</span>
+                  <span className="font-semibold text-navy">{paper.title}</span>
+                </span>
+                <span className="text-sm font-semibold text-navy">Check</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <section>
         <h2 className="text-lg font-semibold text-navy">Student performance</h2>
         {!board ? <div className="mt-3 h-24 animate-pulse rounded-lg bg-card" /> : null}

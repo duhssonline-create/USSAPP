@@ -135,6 +135,24 @@ export type ExamDetail = ExamSummary & {
   questions: { id: string; promptEn: string; subjectName: string; status: QuestionStatus }[];
 };
 
+export type PreviewQuestion = {
+  id: string;
+  number: number;
+  prompt: string;
+  rtl: boolean;
+  hasImage: boolean;
+  correctOption: OptionKey;
+  options: { key: OptionKey; text: string }[];
+};
+
+export type PreviewPaper = {
+  id: number;
+  title: string;
+  examDate: string;
+  status: ExamStatus;
+  questions: PreviewQuestion[];
+};
+
 export type ExamInput = {
   id?: number;
   examDate: string;

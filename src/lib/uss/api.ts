@@ -30,6 +30,7 @@ import type {
   QuestionInput,
   QuestionListItem,
   QuestionStatus,
+  PreviewPaper,
   ReportBundle,
   RevealMode,
   Role,
@@ -1433,7 +1434,7 @@ export const listExams = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ExamSummary[]> => {
     const sql = await getSql();
-    await requireActive(sql, context.userId, ["ADMIN"]);
+    const me = await requireActive(sql, context.userId, ["ADMIN", "TEACHER"]);
     const rows = await sql<{
       id: number;
       exam_date: string;
@@ -1455,7 +1456,83 @@ export const listExams = createServerFn({ method: "GET" })
       order by e.exam_date desc, e.id desc
       limit 180
     `;
-    return rows.map(mapExam);
+    const mapped = rows.map(mapExam);
+    return me.role === "TEACHER" ? mapped.filter((row) => row.status === "published") : mapped;
+  });
+
+export const previewExam = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { examId: number; medium?: Medium }) => {
+    const examId = Number(input?.examId);
+    if (!Number.isInteger(examId)) throw new Error("Missing examination.");
+    const medium: Medium = input?.medium === "ml" ? "ml" : "en";
+    return { examId, medium };
+  })
+  .handler(async ({ context, data }): Promise<PreviewPaper> => {
+    const sql = await getSql();
+    const me = await requireActive(sql, context.userId, ["ADMIN", "TEACHER"]);
+    const exam = await loadExam(sql, data.examId);
+    if (!exam) throw new Error("Examination not found.");
+    if (exam.status === "cancelled") throw new Error("This paper is cancelled.");
+    if (me.role === "TEACHER" && exam.status !== "published") {
+      throw new Error("Teachers can check a paper only after it is published.");
+    }
+    if (me.role === "ADMIN" && exam.status === "cancelled") {
+      throw new Error("This paper is cancelled.");
+    }
+    const locale = data.medium === "ml" ? "ml" : "en";
+    const questions = await sql<{
+      id: string;
+      sort_order: number;
+      prompt: string;
+      fallback: string;
+      option_count: number;
+      correct_option: OptionKey;
+      has_image: boolean;
+      subject_code: string;
+      subject_name: string;
+    }>`
+      select q.id, deq.sort_order,
+             coalesce(tr.prompt, '') as prompt,
+             coalesce(fb.prompt, '') as fallback,
+             q.option_count, q.correct_option,
+             exists(select 1 from question_images i where i.question_id = q.id) as has_image,
+             s.code as subject_code, s.name_en as subject_name
+      from daily_exam_questions deq
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      left join question_translations tr on tr.question_id = q.id and tr.locale = ${locale}
+      left join question_translations fb on fb.question_id = q.id and fb.locale <> ${locale}
+      where deq.exam_id = ${data.examId}
+      order by deq.sort_order, q.id
+    `;
+    const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string }>`
+      select question_id, option_key, text_ml, text_en
+      from question_options
+      where question_id in (select question_id from daily_exam_questions where exam_id = ${data.examId})
+      order by option_key
+    `;
+    return {
+      id: exam.id,
+      title: exam.title,
+      examDate: asDay(exam.exam_date) ?? "",
+      status: exam.status,
+      questions: questions.map((q, index) => ({
+        id: q.id,
+        number: index + 1,
+        prompt: (q.prompt || q.fallback).trim(),
+        rtl: isRtlSubject(q.subject_code, q.subject_name),
+        hasImage: Boolean(q.has_image),
+        correctOption: q.correct_option,
+        options: optionRows
+          .filter((o) => o.question_id === q.id)
+          .slice(0, q.option_count)
+          .map((o) => ({
+            key: o.option_key,
+            text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
+          })),
+      })),
+    };
   });
 
 export const getExam = createServerFn({ method: "POST" })

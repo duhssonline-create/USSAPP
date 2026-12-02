@@ -22,6 +22,7 @@ import { Route as SubjectsRouteImport } from './routes/subjects'
 import { Route as TeacherRouteImport } from './routes/teacher'
 import { Route as ComposeQuestionIdRouteImport } from './routes/compose.$questionId'
 import { Route as ExamExamIdRouteImport } from './routes/exam.$examId'
+import { Route as PreviewExamIdRouteImport } from './routes/preview.$examId'
 import { Route as ResultAttemptIdRouteImport } from './routes/result.$attemptId'
 import { Route as ScheduleExamIdRouteImport } from './routes/schedule.$examId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -91,6 +92,11 @@ const ExamExamIdRoute = ExamExamIdRouteImport.update({
   path: '/exam/$examId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PreviewExamIdRoute = PreviewExamIdRouteImport.update({
+  id: '/preview/$examId',
+  path: '/preview/$examId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResultAttemptIdRoute = ResultAttemptIdRouteImport.update({
   id: '/result/$attemptId',
   path: '/result/$attemptId',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/teacher': typeof TeacherRoute
   '/compose/$questionId': typeof ComposeQuestionIdRoute
   '/exam/$examId': typeof ExamExamIdRoute
+  '/preview/$examId': typeof PreviewExamIdRoute
   '/result/$attemptId': typeof ResultAttemptIdRoute
   '/schedule/$examId': typeof ScheduleExamIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/teacher': typeof TeacherRoute
   '/compose/$questionId': typeof ComposeQuestionIdRoute
   '/exam/$examId': typeof ExamExamIdRoute
+  '/preview/$examId': typeof PreviewExamIdRoute
   '/result/$attemptId': typeof ResultAttemptIdRoute
   '/schedule/$examId': typeof ScheduleExamIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/teacher': typeof TeacherRoute
   '/compose/$questionId': typeof ComposeQuestionIdRoute
   '/exam/$examId': typeof ExamExamIdRoute
+  '/preview/$examId': typeof PreviewExamIdRoute
   '/result/$attemptId': typeof ResultAttemptIdRoute
   '/schedule/$examId': typeof ScheduleExamIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/compose/$questionId'
     | '/exam/$examId'
+    | '/preview/$examId'
     | '/result/$attemptId'
     | '/schedule/$examId'
     | '/api/auth/$'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/compose/$questionId'
     | '/exam/$examId'
+    | '/preview/$examId'
     | '/result/$attemptId'
     | '/schedule/$examId'
     | '/api/auth/$'
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/compose/$questionId'
     | '/exam/$examId'
+    | '/preview/$examId'
     | '/result/$attemptId'
     | '/schedule/$examId'
     | '/api/auth/$'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   TeacherRoute: typeof TeacherRoute
   ComposeQuestionIdRoute: typeof ComposeQuestionIdRoute
   ExamExamIdRoute: typeof ExamExamIdRoute
+  PreviewExamIdRoute: typeof PreviewExamIdRoute
   ResultAttemptIdRoute: typeof ResultAttemptIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -330,6 +343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExamExamIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preview/$examId': {
+      id: '/preview/$examId'
+      path: '/preview/$examId'
+      fullPath: '/preview/$examId'
+      preLoaderRoute: typeof PreviewExamIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/result/$attemptId': {
       id: '/result/$attemptId'
       path: '/result/$attemptId'
@@ -380,6 +400,7 @@ const rootRouteChildren: RootRouteChildren = {
   TeacherRoute: TeacherRoute,
   ComposeQuestionIdRoute: ComposeQuestionIdRoute,
   ExamExamIdRoute: ExamExamIdRoute,
+  PreviewExamIdRoute: PreviewExamIdRoute,
   ResultAttemptIdRoute: ResultAttemptIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

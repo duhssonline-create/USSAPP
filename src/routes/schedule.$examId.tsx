@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote, Field, PageIntro, SelectInput, TextInput } from "@/components/ui";
 import { clearExamAttempts, getExam, getSettings, listQuestions, saveExam } from "@/lib/uss/api";
@@ -191,6 +191,11 @@ function ExamEditor({ examId }: { examId: string }) {
         <Button disabled={busy} onClick={() => void save()}>
           {busy ? "Saving…" : status === "published" ? "Publish paper" : "Save paper"}
         </Button>
+        {!isNew ? (
+          <Link to="/preview/$examId" params={{ examId }} className="inline-flex min-h-11 items-center rounded-md border border-line bg-card px-4 text-sm font-semibold text-navy">
+            Check paper
+          </Link>
+        ) : null}
         {!isNew ? (
           <Button
             variant="danger"
