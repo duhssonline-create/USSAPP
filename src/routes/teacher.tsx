@@ -59,10 +59,38 @@ function TeacherDesk({ subjects }: { subjects: SubjectRef[] }) {
       )}
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold text-navy">Check a published paper</h2>
-        {papers.length === 0 ? <EmptyNote>Published papers appear here so you can check them.</EmptyNote> : null}
+        <h2 className="text-lg font-semibold text-navy">Check a draft paper</h2>
+        <p className="text-sm text-muted">The administrator’s draft is here so you can look for mistakes before it is published.</p>
+        {papers.filter((paper) => paper.status === "draft").length === 0 ? (
+          <EmptyNote>No draft paper yet.</EmptyNote>
+        ) : null}
         <ul className="space-y-2">
-          {papers.map((paper) => (
+          {papers
+            .filter((paper) => paper.status === "draft")
+            .map((paper) => (
+              <li key={paper.id}>
+                <Link
+                  to="/preview/$examId"
+                  params={{ examId: String(paper.id) }}
+                  className="flex items-center justify-between rounded-lg border border-line bg-card px-4 py-3"
+                >
+                  <span>
+                    <span className="block text-xs font-semibold text-sky-2 uppercase">{formatDay(paper.examDate)} · Draft</span>
+                    <span className="font-semibold text-navy">{paper.title}</span>
+                  </span>
+                  <span className="text-sm font-semibold text-navy">Check</span>
+                </Link>
+              </li>
+            ))}
+        </ul>
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold text-navy">Check a published paper</h2>
+        {papers.filter((paper) => paper.status === "published").length === 0 ? <EmptyNote>Published papers appear here so you can check them.</EmptyNote> : null}
+        <ul className="space-y-2">
+          {papers
+            .filter((paper) => paper.status === "published")
+            .map((paper) => (
             <li key={paper.id}>
               <Link
                 to="/preview/$examId"

@@ -1465,7 +1465,7 @@ export const listExams = createServerFn({ method: "GET" })
       limit 180
     `;
     const mapped = rows.map(mapExam);
-    return me.role === "TEACHER" ? mapped.filter((row) => row.status === "published") : mapped;
+    return me.role === "TEACHER" ? mapped.filter((row) => row.status === "draft" || row.status === "published") : mapped;
   });
 
 export const previewExam = createServerFn({ method: "POST" })
@@ -1478,16 +1478,10 @@ export const previewExam = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }): Promise<PreviewPaper> => {
     const sql = await getSql();
-    const me = await requireActive(sql, context.userId, ["ADMIN", "TEACHER"]);
+    await requireActive(sql, context.userId, ["ADMIN", "TEACHER"]);
     const exam = await loadExam(sql, data.examId);
     if (!exam) throw new Error("Examination not found.");
     if (exam.status === "cancelled") throw new Error("This paper is cancelled.");
-    if (me.role === "TEACHER" && exam.status !== "published") {
-      throw new Error("Teachers can check a paper only after it is published.");
-    }
-    if (me.role === "ADMIN" && exam.status === "cancelled") {
-      throw new Error("This paper is cancelled.");
-    }
     const locale = data.medium === "ml" ? "ml" : "en";
     const questions = await sql<{
       id: string;
