@@ -1149,6 +1149,7 @@ export const listQuestions = createServerFn({ method: "POST" })
       params.push(data.appearOn);
       where.push(`q.appear_on = $${params.length}::date`);
     }
+    const needle = data.search.trim().replace(/[%_]/g, "");
     if (needle) {
       params.push(`%${needle}%`);
       const n = params.length;
