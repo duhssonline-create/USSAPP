@@ -13,6 +13,10 @@ function readBrace(text: string, open: number): { inner: string; end: number } |
   return null;
 }
 
+function slashLike(ch: string) {
+  return ch === "\\" || ch === "/" || ch === "|" || ch === "¥" || ch === "＼" || ch === "⧵";
+}
+
 function pieces(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
   let buf = "";
@@ -23,16 +27,20 @@ function pieces(text: string, key: string): ReactNode[] {
     buf = "";
   };
   while (i < text.length) {
-    const frac = text.startsWith("\\dfrac{", i) ? 6 : text.startsWith("\\frac{", i) ? 5 : 0;
-    if (frac) {
-      const num = readBrace(text, i + frac);
+    let j = i;
+    while (slashLike(text[j] ?? "")) j += 1;
+    const head = text.slice(j);
+    const word = head.startsWith("dfrac{") ? "dfrac{" : head.startsWith("frac{") ? "frac{" : "";
+    if (word && j > i) {
+      const braceAt = j + word.length - 1;
+      const num = readBrace(text, braceAt);
       const den = num && text[num.end] === "{" ? readBrace(text, num.end) : null;
       if (num && den) {
         flush();
         out.push(
-          <span key={`${key}-f${i}`} className="mx-0.5 inline-flex flex-col items-center align-middle text-[0.82em] leading-none">
-            <span className="border-b border-current px-0.5 pb-px">{pieces(num.inner, `${key}-n${i}`)}</span>
-            <span className="px-0.5 pt-px">{pieces(den.inner, `${key}-d${i}`)}</span>
+          <span key={`${key}-f${i}`} className="mx-0.5 inline-flex flex-col items-center justify-center align-middle leading-none">
+            <span className="border-b border-current px-1 pb-0.5">{pieces(num.inner, `${key}-n${i}`)}</span>
+            <span className="px-1 pt-0.5">{pieces(den.inner, `${key}-d${i}`)}</span>
           </span>,
         );
         i = den.end;
@@ -41,7 +49,7 @@ function pieces(text: string, key: string): ReactNode[] {
     }
     if (text[i] === "^") {
       const grouped = text[i + 1] === "{" ? readBrace(text, i + 1) : null;
-      const plain = !grouped && text[i + 1] && /\d|[a-z]/i.test(text[i + 1]) ? text[i + 1] : "";
+      const plain = !grouped && text[i + 1] && /[\d]/.test(text[i + 1]) ? text[i + 1] : "";
       if (grouped || plain) {
         flush();
         const inner = grouped ? grouped.inner : plain;
