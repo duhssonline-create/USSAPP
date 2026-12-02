@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Figure } from "@/components/figure";
+import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { Badge, Stat } from "@/components/ui";
 import { getResult } from "@/lib/uss/api";
@@ -93,7 +94,7 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                 <Badge>{q.selected ? `Your answer ${q.selected}` : "Unanswered"}</Badge>
               )}
             </div>
-            <p className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "text-right" : "font-ml"}`}>{q.prompt}</p>
+            <p className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "text-right" : "font-ml"}`}><MathText text={q.prompt} /></p>
             {q.hasImage ? <Figure questionId={q.id} /> : null}
             <ul className="mt-3 space-y-1 text-sm">
               {q.options.map((option) => {
@@ -111,14 +112,14 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                     }
                   >
                     <span className="font-semibold">{option.key}. </span>
-                    <span className="whitespace-pre-line">{option.text}</span>
+                    <span className="whitespace-pre-line"><MathText text={option.text} /></span>
                     {yours ? " · your answer" : ""}
                     {key ? " · correct" : ""}
                   </li>
                 );
               })}
             </ul>
-            {q.explanation ? <p className="font-ml mt-3 text-sm leading-relaxed whitespace-pre-line text-muted">{q.explanation}</p> : null}
+            {q.explanation ? <p className="font-ml mt-3 text-sm leading-relaxed whitespace-pre-line text-muted"><MathText text={q.explanation} /></p> : null}
           </article>
         ))}
       </section>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Figure } from "@/components/figure";
+import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote } from "@/components/ui";
 import { examLanguageChoice, openAttempt, saveAnswer, submitAttempt } from "@/lib/uss/api";
@@ -218,7 +219,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
             lang={question.rtl ? "ar" : medium}
             className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}
           >
-            {question.prompt || "This question has no text yet."}
+            <MathText text={question.prompt || "This question has no text yet."} />
           </div>
           {question.hasImage ? <Figure questionId={question.id} /> : null}
           <div className="mt-5 space-y-2">
@@ -239,7 +240,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                     {option.key}
                   </span>
                   <span lang={question.rtl ? "ar" : medium} className={`pt-1 text-base whitespace-pre-line ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
-                    {option.text}
+                    <MathText text={option.text} />
                   </span>
                 </button>
               );

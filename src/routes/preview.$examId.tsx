@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Figure } from "@/components/figure";
+import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote } from "@/components/ui";
 import { previewExam } from "@/lib/uss/api";
@@ -66,7 +67,7 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
           Question {question.number} of {paper.questions.length}
         </p>
         <div className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
-          {question.prompt || "This question has no text yet."}
+          <MathText text={question.prompt || "This question has no text yet."} />
         </div>
         {question.hasImage ? <Figure questionId={question.id} /> : null}
         <div className="mt-5 space-y-2">
@@ -86,7 +87,7 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                   {option.key}
                 </span>
-                <span className="pt-1 text-base whitespace-pre-line">{option.text}</span>
+                <span className="pt-1 text-base whitespace-pre-line"><MathText text={option.text} /></span>
               </button>
             );
           })}
