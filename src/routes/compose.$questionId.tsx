@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ImageCropper } from "@/components/cropper";
 import { Shell } from "@/components/shell";
@@ -66,6 +66,7 @@ function Composer({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
   const isNew = questionId === "new";
 
@@ -75,6 +76,11 @@ function Composer({
     sessionStorage.removeItem("uss-compose-notice");
     setNotice(stored);
   }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [notice]);
 
   useEffect(() => {
     listSubjects()
@@ -138,7 +144,7 @@ function Composer({
         saved.status === "published" || saved.status === "review" ? saved.status : "draft";
       if (nextStatus === "draft") {
         setForm((f) => ({ ...f, id: saved.id, status: next, imageAction: "keep" }));
-        setNotice("Draft saved. Publish the question when it is ready.");
+        setNotice("Draft saved. Press Publish to publish this question. ഡ്രാഫ്റ്റ് സേവ് ചെയ്തു. Publish അമർത്തി ചോദ്യം പ്രസിദ്ധീകരിക്കുക.");
         return;
       }
       const subjectId = Number(form.subjectId);
@@ -192,7 +198,6 @@ function Composer({
     <div className="space-y-5">
       <PageIntro kicker={isNew ? "New question" : form.id} title="One question, two languages" />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? <p className="rounded-md bg-sky px-4 py-3 text-sm font-semibold text-navy">{notice}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Subject">
           <SelectInput
@@ -353,6 +358,11 @@ function Composer({
         ) : null}
       </section>
 
+      {notice ? (
+        <p ref={noticeRef} className="rounded-md border border-navy bg-sky px-4 py-3 text-base font-semibold text-navy">
+          {notice}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void save("draft")}>
           Save draft
