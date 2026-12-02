@@ -14,6 +14,7 @@ const NAV: Record<Role, { to: string; label: string }[]> = {
     { to: "/teacher", label: "Desk" },
     { to: "/bank", label: "Questions" },
     { to: "/compose/new", label: "New question" },
+    { to: "/check", label: "Check questions" },
   ],
   ADMIN: [
     { to: "/admin", label: "Desk" },

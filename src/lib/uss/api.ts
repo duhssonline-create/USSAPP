@@ -17,6 +17,7 @@ import type {
   AttemptPaper,
   AttemptResult,
   AuditRow,
+  CheckQuestion,
   Difficulty,
   ExamDetail,
   ExamInput,
@@ -1161,6 +1162,70 @@ export const listQuestions = createServerFn({ method: "POST" })
       params,
     );
     return rows.map((row) => mapQuestion(row, me.user_id));
+  });
+
+export const listCheckQuestions = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { subjectId?: number; appearOn?: string }) => {
+    const subjectId = Number(input?.subjectId);
+    const appearOn = String(input?.appearOn ?? "").slice(0, 10);
+    if (!Number.isInteger(subjectId)) throw new Error("Choose a subject.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(appearOn)) throw new Error("Choose a date.");
+    return { subjectId, appearOn };
+  })
+  .handler(async ({ context, data }): Promise<CheckQuestion[]> => {
+    const sql = await getSql();
+    const me = await requireActive(sql, context.userId, ["TEACHER", "ADMIN"]);
+    if (me.role === "TEACHER") {
+      const mine = await sql<{ n: number }>`
+        select count(*)::int as n from teacher_subjects
+        where teacher_user_id = ${me.user_id} and subject_id = ${data.subjectId}
+      `;
+      if (!mine[0].n) throw new Error("That subject is not assigned to you.");
+    }
+    const questions = await sql<{
+      id: string;
+      prompt_en: string;
+      prompt_ml: string;
+      option_count: number;
+      correct_option: OptionKey;
+      subject_code: string;
+      subject_name: string;
+    }>`
+      select q.id, q.option_count, q.correct_option,
+             coalesce(en.prompt, '') as prompt_en,
+             coalesce(ml.prompt, '') as prompt_ml,
+             s.code as subject_code, s.name_en as subject_name
+      from questions q
+      join subjects s on s.id = q.subject_id
+      left join question_translations en on en.question_id = q.id and en.locale = 'en'
+      left join question_translations ml on ml.question_id = q.id and ml.locale = 'ml'
+      where q.subject_id = ${data.subjectId}
+        and q.appear_on = ${data.appearOn}::date
+        and q.status <> 'rejected'
+      order by q.id
+    `;
+    if (!questions.length) return [];
+    const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string }>`
+      select question_id, option_key, text_ml, text_en
+      from question_options
+      where question_id in (
+        select id from questions
+        where subject_id = ${data.subjectId} and appear_on = ${data.appearOn}::date and status <> 'rejected'
+      )
+      order by option_key
+    `;
+    return questions.map((q) => ({
+      id: q.id,
+      promptEn: q.prompt_en,
+      promptMl: q.prompt_ml,
+      correctOption: q.correct_option,
+      rtl: isRtlSubject(q.subject_code, q.subject_name),
+      options: optionRows
+        .filter((o) => o.question_id === q.id)
+        .slice(0, q.option_count)
+        .map((o) => ({ key: o.option_key, textEn: o.text_en, textMl: o.text_ml })),
+    }));
   });
 
 async function loadQuestionRow(sql: Sql, id: string): Promise<QRow | null> {

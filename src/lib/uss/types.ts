@@ -145,6 +145,15 @@ export type PreviewQuestion = {
   options: { key: OptionKey; text: string }[];
 };
 
+export type CheckQuestion = {
+  id: string;
+  promptEn: string;
+  promptMl: string;
+  correctOption: OptionKey;
+  rtl: boolean;
+  options: { key: OptionKey; textEn: string; textMl: string }[];
+};
+
 export type PreviewPaper = {
   id: number;
   title: string;

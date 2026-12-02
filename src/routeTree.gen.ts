@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BankRouteImport } from './routes/bank'
+import { Route as CheckRouteImport } from './routes/check'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PeopleRouteImport } from './routes/people'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -40,6 +41,11 @@ const AdminRoute = AdminRouteImport.update({
 const BankRoute = BankRouteImport.update({
   id: '/bank',
   path: '/bank',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheckRoute = CheckRouteImport.update({
+  id: '/check',
+  path: '/check',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bank': typeof BankRoute
+  '/check': typeof CheckRoute
   '/login': typeof LoginRoute
   '/people': typeof PeopleRoute
   '/reports': typeof ReportsRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bank': typeof BankRoute
+  '/check': typeof CheckRoute
   '/login': typeof LoginRoute
   '/people': typeof PeopleRoute
   '/reports': typeof ReportsRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bank': typeof BankRoute
+  '/check': typeof CheckRoute
   '/login': typeof LoginRoute
   '/people': typeof PeopleRoute
   '/reports': typeof ReportsRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bank'
+    | '/check'
     | '/login'
     | '/people'
     | '/reports'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bank'
+    | '/check'
     | '/login'
     | '/people'
     | '/reports'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bank'
+    | '/check'
     | '/login'
     | '/people'
     | '/reports'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BankRoute: typeof BankRoute
+  CheckRoute: typeof CheckRoute
   LoginRoute: typeof LoginRoute
   PeopleRoute: typeof PeopleRoute
   ReportsRoute: typeof ReportsRoute
@@ -271,6 +284,13 @@ declare module '@tanstack/react-router' {
       path: '/bank'
       fullPath: '/bank'
       preLoaderRoute: typeof BankRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/check': {
+      id: '/check'
+      path: '/check'
+      fullPath: '/check'
+      preLoaderRoute: typeof CheckRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -390,6 +410,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BankRoute: BankRoute,
+  CheckRoute: CheckRoute,
   LoginRoute: LoginRoute,
   PeopleRoute: PeopleRoute,
   ReportsRoute: ReportsRoute,
