@@ -4,7 +4,7 @@ import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { Button, Field, TextInput } from "@/components/ui";
-import { changeMyPassword, getDesk, setMyMedium } from "@/lib/uss/api";
+import { changeMyPassword, clearTestAttempts, getDesk, setMyMedium } from "@/lib/uss/api";
 import { deskPath } from "@/lib/uss/types";
 import type { Medium, Profile, Role, SessionDesk } from "@/lib/uss/types";
 
@@ -160,7 +160,7 @@ export function Shell({
               </div>
             ) : null}
             {profile.role === "STUDENT" ? <ChangePasswordButton /> : null}
-            <LogoutButton />
+            <LogoutButton reset={profile.username === "test"} />
             <UserButton />
           </div>
         </div>
@@ -200,7 +200,7 @@ export function Shell({
   );
 }
 
-function LogoutButton() {
+function LogoutButton({ reset = false }: { reset?: boolean }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -208,7 +208,14 @@ function LogoutButton() {
       disabled={busy}
       onClick={() => {
         setBusy(true);
-        void signOut("/").catch(() => setBusy(false));
+        const leave = () => signOut("/").catch(() => setBusy(false));
+        if (!reset) {
+          void leave();
+          return;
+        }
+        void clearTestAttempts()
+          .catch(() => undefined)
+          .then(leave);
       }}
       className="text-sm font-medium text-on-navy underline-offset-4 opacity-80 hover:underline disabled:opacity-50"
     >

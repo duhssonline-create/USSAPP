@@ -2158,6 +2158,16 @@ export const openAttempt = createServerFn({ method: "POST" })
     return buildPaper(sql, attemptId, me.medium);
   });
 
+export const clearTestAttempts = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await getSql();
+    const me = await requireActive(sql, context.userId, ["STUDENT"]);
+    if (me.username !== "test") return { ok: true };
+    await sql`delete from student_exam_attempts where student_user_id = ${me.user_id}`;
+    return { ok: true };
+  });
+
 async function ownAttempt(sql: Sql, attemptId: number, userId: string) {
   const rows = await sql<{
     id: number;
