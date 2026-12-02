@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/shell";
-import { Badge, EmptyNote, PageIntro, Stat } from "@/components/ui";
-import { getStudentHome } from "@/lib/uss/api";
+import { Badge, Button, EmptyNote, PageIntro, Stat } from "@/components/ui";
+import { getResult, getStudentHome } from "@/lib/uss/api";
+import { downloadAnswerPdf, downloadCertificate } from "@/lib/uss/download";
 import { formatDay, formatWhen } from "@/lib/uss/school";
 import type { StudentHome } from "@/lib/uss/types";
 
@@ -19,6 +20,7 @@ function StudentPage() {
 function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
   const [home, setHome] = useState<StudentHome | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     getStudentHome()
@@ -26,7 +28,22 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load today."));
   }, []);
 
+  async function saveFile(attemptId: number, kind: "certificate" | "answers") {
+    setBusy(`${kind}-${attemptId}`);
+    setError(null);
+    try {
+      const result = await getResult({ data: { attemptId, withAnswers: kind === "answers" } });
+      if (kind === "certificate") await downloadCertificate(result);
+      else await downloadAnswerPdf(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not download that file.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const open = home?.cards.filter((c) => c.phase === "open" && c.attemptStatus !== "submitted") ?? [];
+  const finishedOpen = home?.cards.filter((c) => c.phase === "open" && c.attemptStatus === "submitted" && c.attemptId) ?? [];
   const done = home?.cards.filter((c) => c.attemptStatus === "submitted") ?? [];
   const upcoming = home?.cards.filter((c) => c.phase === "upcoming") ?? [];
 
@@ -48,7 +65,7 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
           </div>
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-navy">Open now</h2>
-            {open.length === 0 ? <EmptyNote>No paper is open right now. Check back at the scheduled time.</EmptyNote> : null}
+            {open.length === 0 && finishedOpen.length === 0 ? <EmptyNote>No paper is open right now. Check back at the scheduled time.</EmptyNote> : null}
             {open.map((card) => (
               <article key={card.id} className="rounded-lg border border-line bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -67,6 +84,21 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
                   >
                     {card.attemptStatus === "in_progress" ? "Continue" : "Start"}
                   </Link>
+                </div>
+              </article>
+            ))}
+            {finishedOpen.map((card) => (
+              <article key={card.id} className="rounded-lg border border-line bg-card p-4">
+                <p className="text-xs font-semibold text-sky-2 uppercase">{formatDay(card.examDate)}</p>
+                <h3 className="text-xl font-semibold text-navy">{card.title}</h3>
+                <p className="mt-1 text-sm text-muted">Submitted{card.percentage == null ? "" : ` · ${card.percentage}%`}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button disabled={busy !== null} onClick={() => void saveFile(card.attemptId!, "certificate")}>
+                    {busy === `certificate-${card.attemptId}` ? "Preparing…" : "Certificate"}
+                  </Button>
+                  <Button variant="secondary" disabled={busy !== null} onClick={() => void saveFile(card.attemptId!, "answers")}>
+                    {busy === `answers-${card.attemptId}` ? "Preparing…" : "Correct answers"}
+                  </Button>
                 </div>
               </article>
             ))}

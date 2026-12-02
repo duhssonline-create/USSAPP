@@ -2132,10 +2132,10 @@ export const submitAttempt = createServerFn({ method: "POST" })
 
 export const getResult = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { attemptId: number; medium?: Medium }) => {
+  .validator((input: { attemptId: number; medium?: Medium; withAnswers?: boolean }) => {
     if (!Number.isInteger(Number(input?.attemptId))) throw new Error("Missing result.");
     const medium: Medium | undefined = input.medium === "ml" || input.medium === "en" ? input.medium : undefined;
-    return { attemptId: Number(input.attemptId), medium };
+    return { attemptId: Number(input.attemptId), medium, withAnswers: Boolean(input?.withAnswers) };
   })
   .handler(async ({ context, data }): Promise<AttemptResult> => {
     const sql = await getSql();
@@ -2207,7 +2207,8 @@ export const getResult = createServerFn({ method: "POST" })
       order by s.sort_order
     `;
     const now = new Date();
-    const reveal = canReveal(exam.reveal, asIso(exam.ends_at), true, now);
+    const reveal =
+      data.withAnswers || canReveal(exam.reveal, asIso(exam.ends_at), true, now);
     const settings = await readSettings(sql);
     const showRank = settings.leaderboardEnabled && me.role !== "STUDENT";
     const questions = await sql<{
