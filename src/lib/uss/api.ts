@@ -216,6 +216,7 @@ function assertPassword(password: string) {
 }
 
 const STUDENT_PASSWORD = "password";
+const TEST_USERNAME = "test";
 
 function asciiSlug(raw: string): string {
   return raw
@@ -322,6 +323,7 @@ async function seedSchoolRoster(sql: Sql) {
     where id = 1 and school_name = 'USS Daily Training — Class 7'
   `;
   await ensureSharedTeacher(sql);
+  await ensureTestStudent(sql);
 }
 
 async function ensureSharedTeacher(sql: Sql) {
@@ -358,6 +360,37 @@ async function ensureSharedTeacher(sql: Sql) {
     select ${userId}, id from subjects where active = true
     on conflict do nothing
   `;
+}
+
+async function ensureTestStudent(sql: Sql) {
+  const email = schoolEmail(TEST_USERNAME);
+  const found = await sql<{ user_id: string }>`
+    select user_id from profiles where username = ${TEST_USERNAME} limit 1
+  `;
+  let userId = found[0]?.user_id ?? null;
+  if (!userId) {
+    const existingUser = await sql<{ id: string }>`select id from "user" where email = ${email} limit 1`;
+    userId = existingUser[0]?.id ?? crypto.randomUUID();
+    if (!existingUser[0]) {
+      await sql`
+        insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+        values (${userId}, 'Test', ${email}, true, now(), now())
+      `;
+    }
+    await sql`
+      insert into profiles (user_id, role, username, full_name, class_name, medium, active)
+      values (${userId}, 'STUDENT', ${TEST_USERNAME}, 'Test', '7', 'en', true)
+      on conflict (user_id) do update
+      set role = 'STUDENT', username = ${TEST_USERNAME}, full_name = 'Test', class_name = '7', active = true
+    `;
+  } else {
+    await sql`
+      update profiles
+      set role = 'STUDENT', full_name = 'Test', class_name = '7', active = true
+      where user_id = ${userId}
+    `;
+  }
+  await upsertCredential(sql, userId, "test");
 }
 
 async function ensureSharedAdmin(sql: Sql) {
@@ -754,7 +787,7 @@ export const listStudentLogins = createServerFn({ method: "GET" }).handler(async
     select username, full_name, class_name
     from profiles
     where role = 'STUDENT' and active = true
-    order by class_name, full_name
+    order by case when username = 'test' then 1 else 0 end, class_name, full_name
   `;
   return rows.map((row) => ({
     username: row.username,
@@ -1524,7 +1557,9 @@ export const listExams = createServerFn({ method: "GET" })
       select e.id, e.exam_date::text as exam_date, e.title, e.class_name, e.duration_minutes,
              e.starts_at, e.ends_at, e.status, e.reveal,
              (select count(*)::int from daily_exam_questions q where q.exam_id = e.id) as question_count,
-             (select count(*)::int from student_exam_attempts t where t.exam_id = e.id) as attempt_count
+             (select count(*)::int from student_exam_attempts t
+               where t.exam_id = e.id
+                 and t.student_user_id not in (select user_id from profiles where username = 'test')) as attempt_count
       from daily_exams e
       order by e.exam_date desc, e.id desc
       limit 180
@@ -1628,7 +1663,9 @@ export const getExam = createServerFn({ method: "POST" })
       select e.id, e.exam_date::text as exam_date, e.title, e.class_name, e.duration_minutes,
              e.starts_at, e.ends_at, e.status, e.reveal,
              (select count(*)::int from daily_exam_questions q where q.exam_id = e.id) as question_count,
-             (select count(*)::int from student_exam_attempts t where t.exam_id = e.id) as attempt_count
+             (select count(*)::int from student_exam_attempts t
+               where t.exam_id = e.id
+                 and t.student_user_id not in (select user_id from profiles where username = 'test')) as attempt_count
       from daily_exams e where e.id = ${data}
     `;
     if (!rows[0]) throw new Error("Examination not found.");
@@ -1711,7 +1748,9 @@ async function replaceExamQuestions(sql: Sql, examId: number, questionIds: strin
     if (blocked) throw new Error("Only published questions can be placed on an examination.");
   }
   const attempts = await sql<{ n: number }>`
-    select count(*)::int as n from student_exam_attempts where exam_id = ${examId}
+    select count(*)::int as n from student_exam_attempts t
+    where t.exam_id = ${examId}
+      and t.student_user_id not in (select user_id from profiles where username = 'test')
   `;
   const current = await sql<{ question_id: string; sort_order: number }>`
     select question_id, sort_order from daily_exam_questions where exam_id = ${examId} order by sort_order
@@ -2247,10 +2286,13 @@ export const getResult = createServerFn({ method: "POST" })
              (
                select count(*)::int from results r2
                where r2.exam_id = r.exam_id
+                 and r2.student_user_id not in (select user_id from profiles where username = 'test')
                  and (r2.percentage > r.percentage
                    or (r2.percentage = r.percentage and r2.created_at < r.created_at))
              ) + 1 as rank,
-             (select count(*)::int from results r3 where r3.exam_id = r.exam_id) as cohort
+             (select count(*)::int from results r3
+               where r3.exam_id = r.exam_id
+                 and r3.student_user_id not in (select user_id from profiles where username = 'test')) as cohort
       from results r where r.attempt_id = ${row.id}
     `;
     const scored = result[0];
@@ -2387,6 +2429,7 @@ export const getTeacherBoard = createServerFn({ method: "GET" })
        join questions q on q.id = a.question_id
        join subjects s on s.id = q.subject_id
        where q.subject_id in (${placeholders})
+         and t.student_user_id not in (select user_id from profiles where username = 'test')
        group by s.id, s.name_en, s.name_ml, s.sort_order
        order by s.sort_order`,
       ids,
@@ -2401,6 +2444,7 @@ export const getTeacherBoard = createServerFn({ method: "GET" })
        join questions q on q.id = a.question_id
        join subjects s on s.id = q.subject_id
        where q.subject_id in (${placeholders})
+         and p.username <> 'test'
        group by p.user_id, p.full_name, s.id, s.name_en
        order by p.full_name, s.name_en`,
       ids,
@@ -2432,7 +2476,7 @@ export const getAdminOverview = createServerFn({ method: "GET" })
       submissions_today: number;
     }>`
       select
-        (select count(*)::int from profiles where role = 'STUDENT') as students,
+        (select count(*)::int from profiles where role = 'STUDENT' and username <> 'test') as students,
         (select count(*)::int from profiles where role = 'TEACHER') as teachers,
         (select count(*)::int from profiles where role = 'ADMIN') as admins,
         (select count(*)::int from questions where status = 'published') as published,
@@ -2440,7 +2484,8 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         (select count(*)::int from daily_exams where exam_date = ${today} and status = 'published') as exams_today,
         (select count(*)::int from results r
           join daily_exams e on e.id = r.exam_id
-          where e.exam_date = ${today}) as submissions_today
+          where e.exam_date = ${today}
+            and r.student_user_id not in (select user_id from profiles where username = 'test')) as submissions_today
     `;
     const row = counts[0];
     return {
@@ -2473,6 +2518,7 @@ export const getReports = createServerFn({ method: "POST" })
              coalesce(avg(r.percentage), 0) as average
       from daily_exams e
       left join results r on r.exam_id = e.id
+        and r.student_user_id not in (select user_id from profiles where username = 'test')
       where e.exam_date between ${data.from} and ${data.to}
       group by e.id, e.exam_date, e.title
       order by e.exam_date desc, e.id desc
@@ -2487,6 +2533,7 @@ export const getReports = createServerFn({ method: "POST" })
       join questions q on q.id = a.question_id
       join subjects s on s.id = q.subject_id
       where e.exam_date between ${data.from} and ${data.to}
+        and t.student_user_id not in (select user_id from profiles where username = 'test')
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;
@@ -2500,6 +2547,7 @@ export const getReports = createServerFn({ method: "POST" })
       join profiles p on p.user_id = r.student_user_id
       join daily_exams e on e.id = r.exam_id
       where e.exam_date between ${data.from} and ${data.to}
+        and p.username <> 'test'
       group by p.user_id, p.full_name, p.username
       order by
         case when sum(r.max_marks) = 0 then 0 else sum(r.marks) / sum(r.max_marks) end desc,
