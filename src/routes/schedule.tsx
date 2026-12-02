@@ -81,6 +81,9 @@ function Schedule() {
               </Link>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={row.status === "published" ? "good" : row.status === "cancelled" ? "bad" : "neutral"}>{row.status}</Badge>
+                <Link to="/schedule/$examId" params={{ examId: String(row.id) }} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold text-navy">
+                  Edit
+                </Link>
                 {row.status !== "cancelled" ? (
                   <Link to="/preview/$examId" params={{ examId: String(row.id) }} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold text-navy">
                     Check
