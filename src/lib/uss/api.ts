@@ -1894,10 +1894,16 @@ export const getStudentHome = createServerFn({ method: "GET" })
       left join student_exam_attempts t
         on t.exam_id = e.id and t.student_user_id = ${me.user_id}
       left join results r on r.attempt_id = t.id
-      where e.exam_date between ${from} and ${to}
-        and (
-          e.status = 'published'
-          or (${me.username} = 'test' and e.status = 'draft')
+      where (
+          (
+            (e.status = 'published' or (${me.username} = 'test' and e.status = 'draft'))
+            and e.exam_date between ${from} and ${to}
+          )
+          or (
+            ${me.username} = 'test'
+            and e.status in ('draft', 'published')
+            and e.exam_date > ${to}
+          )
         )
       order by e.exam_date desc, e.id desc
     `;
@@ -1914,6 +1920,11 @@ export const getStudentHome = createServerFn({ method: "GET" })
       cards: exams.map((e) => {
         const startsAt = asIso(e.starts_at);
         const endsAt = asIso(e.ends_at);
+        const scheduled = examPhase(
+          { exam_date: asDay(e.exam_date) ?? "", starts_at: startsAt, ends_at: endsAt },
+          now,
+        );
+        const early = me.username === "test" && (e.status === "draft" || scheduled === "upcoming");
         return {
           id: e.id,
           examDate: asDay(e.exam_date) ?? "",
@@ -1921,13 +1932,7 @@ export const getStudentHome = createServerFn({ method: "GET" })
           durationMinutes: e.duration_minutes,
           startsAt,
           endsAt,
-          phase:
-            me.username === "test" && e.status === "draft"
-              ? "open"
-              : examPhase(
-                  { exam_date: asDay(e.exam_date) ?? "", starts_at: startsAt, ends_at: endsAt },
-                  now,
-                ),
+          phase: early ? "open" : scheduled,
           attemptId: e.attempt_id,
           attemptStatus: e.attempt_status,
           percentage: e.percentage == null ? null : round2(asNum(e.percentage)),
@@ -2133,7 +2138,8 @@ export const openAttempt = createServerFn({ method: "POST" })
       },
       now,
     );
-    if (!draftCheck && phase !== "open") throw new Error("This examination is not open.");
+    if (me.username !== "test" && phase !== "open") throw new Error("This examination is not open.");
+    if (me.username === "test" && !draftCheck && phase === "closed") throw new Error("This examination is not open.");
     const created = await sql<{ id: number }>`
       insert into student_exam_attempts (exam_id, student_user_id, language_code)
       values (${data.examId}, ${me.user_id}, ${picked})
