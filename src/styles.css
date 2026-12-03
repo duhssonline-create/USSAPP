@@ -63,6 +63,11 @@
   }
 }
 
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
   header, nav, .no-print {
     display: none !important;
@@ -73,5 +78,12 @@
   main {
     max-width: none !important;
     padding: 0 !important;
+  }
+  .report-sheet {
+    width: 186mm;
+    margin: 0 auto;
+  }
+  .report-sheet table {
+    font-size: 11px;
   }
 }

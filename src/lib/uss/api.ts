@@ -2634,18 +2634,28 @@ export const getReports = createServerFn({ method: "POST" })
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;
-    const students = await sql<{ name: string; username: string; exams: number; average: unknown; marks: unknown; max_marks: unknown }>`
-      select p.full_name as name, p.username,
-             count(distinct t.id)::int as exams,
-             0 as average,
+    const students = await sql<{
+      name: string;
+      username: string;
+      class_name: string;
+      total: number;
+      correct: number;
+      wrong: number;
+      missed: number;
+      marks: unknown;
+    }>`
+      select p.full_name as name, p.username, p.class_name,
+             count(q.id)::int as total,
+             count(*) filter (where a.selected_option is not null and a.selected_option = q.correct_option)::int as correct,
+             count(*) filter (where a.selected_option is not null and a.selected_option <> q.correct_option)::int as wrong,
+             count(*) filter (where a.selected_option is null)::int as missed,
              coalesce(sum(
                case
                  when a.selected_option is null then 0
                  when a.selected_option = q.correct_option then ${settings.marksPerCorrect}
                  else ${-settings.negativeMark}
                end
-             ), 0) as marks,
-             count(q.id)::int * ${settings.marksPerCorrect} as max_marks
+             ), 0) as marks
       from student_exam_attempts t
       join profiles p on p.user_id = t.student_user_id
       join daily_exams e on e.id = t.exam_id
@@ -2661,17 +2671,33 @@ export const getReports = createServerFn({ method: "POST" })
           or t.language_code = ''
           or s.code = t.language_code
         )
-      group by p.user_id, p.full_name, p.username
-      order by
-        case when count(q.id) = 0 then 0 else sum(
-          case
-            when a.selected_option is null then 0
-            when a.selected_option = q.correct_option then ${settings.marksPerCorrect}
-            else ${-settings.negativeMark}
-          end
-        ) / (count(q.id) * ${settings.marksPerCorrect}) end desc,
-        p.full_name
+      group by p.user_id, p.full_name, p.username, p.class_name
     `;
+    const removed = await sql<{ n: number }>`
+      select count(*)::int as n
+      from daily_exam_questions deq
+      join daily_exams e on e.id = deq.exam_id
+      where deq.cancelled = true
+        and e.exam_date between ${data.from} and ${data.to}
+    `;
+    const ranked = students
+      .map((s) => {
+        const attended = s.correct + s.wrong;
+        const max = s.total * settings.marksPerCorrect;
+        const marks = asNum(s.marks);
+        return {
+          name: s.name,
+          username: s.username,
+          className: s.class_name ?? "",
+          attended,
+          correct: s.correct,
+          wrong: s.wrong,
+          missed: s.missed,
+          accuracy: attended > 0 ? round2((s.correct / attended) * 100) : 0,
+          percentage: max > 0 ? round2((marks / max) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.percentage - a.percentage || b.correct - a.correct || a.name.localeCompare(b.name));
     return {
       byDate: byDate.map((r) => ({
         examDate: asDay(r.exam_date) ?? "",
@@ -2685,14 +2711,8 @@ export const getReports = createServerFn({ method: "POST" })
         correct: s.correct,
         answered: s.answered,
       })),
-      students: students.map((s) => ({
-        name: s.name,
-        username: s.username,
-        exams: s.exams,
-        average: round2(asNum(s.average)),
-        marks: round2(asNum(s.marks)),
-        maxMarks: round2(asNum(s.max_marks)),
-      })),
+      questionRemoved: (removed[0]?.n ?? 0) > 0,
+      students: ranked,
     };
   });
 

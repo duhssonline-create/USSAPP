@@ -288,7 +288,18 @@ export type StudentPerf = {
 export type ReportBundle = {
   byDate: { examDate: string; title: string; attempts: number; average: number }[];
   bySubject: SubjectPerf[];
-  students: { name: string; username: string; exams: number; average: number; marks: number; maxMarks: number }[];
+  questionRemoved: boolean;
+  students: {
+    name: string;
+    username: string;
+    className: string;
+    attended: number;
+    correct: number;
+    wrong: number;
+    missed: number;
+    accuracy: number;
+    percentage: number;
+  }[];
 };
 
 export type AuditRow = {
