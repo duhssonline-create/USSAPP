@@ -2600,6 +2600,11 @@ export const getReports = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ReportBundle> => {
     const sql = await getSql();
     await requireActive(sql, context.userId, ["ADMIN"]);
+    const settings = await readSettings(sql);
+    const exams = await sql<{ id: number }>`
+      select id from daily_exams where exam_date between ${data.from} and ${data.to}
+    `;
+    for (const exam of exams) await rescoreExam(sql, exam.id);
     const byDate = await sql<{ exam_date: string; title: string; attempts: number; average: unknown }>`
       select e.exam_date::text as exam_date, e.title,
              count(r.id)::int as attempts,
@@ -2631,19 +2636,40 @@ export const getReports = createServerFn({ method: "POST" })
     `;
     const students = await sql<{ name: string; username: string; exams: number; average: unknown; marks: unknown; max_marks: unknown }>`
       select p.full_name as name, p.username,
-             count(r.id)::int as exams,
-             avg(r.percentage) as average,
-             coalesce(sum(r.marks), 0) as marks,
-             coalesce(sum(r.max_marks), 0) as max_marks
-      from results r
-      join profiles p on p.user_id = r.student_user_id
-      join daily_exams e on e.id = r.exam_id
-      where e.exam_date between ${data.from} and ${data.to}
+             count(distinct t.id)::int as exams,
+             0 as average,
+             coalesce(sum(
+               case
+                 when a.selected_option is null then 0
+                 when a.selected_option = q.correct_option then ${settings.marksPerCorrect}
+                 else ${-settings.negativeMark}
+               end
+             ), 0) as marks,
+             count(q.id)::int * ${settings.marksPerCorrect} as max_marks
+      from student_exam_attempts t
+      join profiles p on p.user_id = t.student_user_id
+      join daily_exams e on e.id = t.exam_id
+      join daily_exam_questions deq on deq.exam_id = e.id and deq.cancelled = false
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      left join student_answers a on a.attempt_id = t.id and a.question_id = q.id
+      where t.status = 'submitted'
+        and e.exam_date between ${data.from} and ${data.to}
         and p.username <> 'test'
+        and (
+          s.kind <> 'first_language'
+          or t.language_code = ''
+          or s.code = t.language_code
+        )
       group by p.user_id, p.full_name, p.username
       order by
-        case when sum(r.max_marks) = 0 then 0 else sum(r.marks) / sum(r.max_marks) end desc,
-        sum(r.marks) desc,
+        case when count(q.id) = 0 then 0 else sum(
+          case
+            when a.selected_option is null then 0
+            when a.selected_option = q.correct_option then ${settings.marksPerCorrect}
+            else ${-settings.negativeMark}
+          end
+        ) / (count(q.id) * ${settings.marksPerCorrect}) end desc,
         p.full_name
     `;
     return {
