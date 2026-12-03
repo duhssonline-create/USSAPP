@@ -64,6 +64,31 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     };
   }, [examId, medium, navigate]);
 
+  useEffect(() => {
+    if (!paper) return;
+    const block = (event: Event) => {
+      event.preventDefault();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && ["c", "v", "x"].includes(key)) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("copy", block);
+    document.addEventListener("cut", block);
+    document.addEventListener("paste", block);
+    document.addEventListener("selectstart", block);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("copy", block);
+      document.removeEventListener("cut", block);
+      document.removeEventListener("paste", block);
+      document.removeEventListener("selectstart", block);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [paper]);
+
   function begin(languageCode: string) {
     setError(null);
     openAttempt({ data: { examId, languageCode } })
@@ -167,7 +192,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   const seconds = Math.floor((left % 60000) / 1000);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 select-none" style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.16em] text-sky-2 uppercase">{formatDay(paper.examDate)}</p>
