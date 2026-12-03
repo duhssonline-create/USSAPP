@@ -2651,9 +2651,9 @@ export const getReports = createServerFn({ method: "POST" })
              count(*) filter (where a.selected_option is null)::int as missed,
              coalesce(sum(
                case
-                 when a.selected_option is null then 0
-                 when a.selected_option = q.correct_option then ${settings.marksPerCorrect}
-                 else ${-settings.negativeMark}
+                 when a.selected_option is null then 0::numeric
+                 when a.selected_option = q.correct_option then ${settings.marksPerCorrect}::numeric
+                 else ${-settings.negativeMark}::numeric
                end
              ), 0) as marks
       from student_exam_attempts t
