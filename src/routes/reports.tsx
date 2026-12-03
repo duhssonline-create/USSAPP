@@ -50,15 +50,15 @@ function Reports() {
   const rows = report?.students ?? [];
 
   return (
-    <div className="report-sheet mx-auto max-w-4xl space-y-4">
-      <header className="text-center">
-        <p className="text-sm font-semibold tracking-[0.14em] text-navy uppercase">D.U.H.S.S THOOTHA</p>
-        <h1 className="mt-1 text-2xl font-semibold text-navy">USS Daily Practice Test</h1>
-        <p className="mt-1 text-sm text-muted">{formatDay(day)}</p>
+    <div className="report-sheet mx-auto max-w-4xl bg-card px-4 py-5 text-ink sm:px-6">
+      <header>
+        <h1 className="text-2xl font-bold text-sky-2">USS Daily Training — Class 7</h1>
+        <p className="text-sm text-muted">Assessment Performance Report</p>
+        <p className="no-print mt-1 text-xs text-muted">{formatDay(day)}</p>
       </header>
-      {error ? <p className="text-sm text-bad">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-bad">{error}</p> : null}
       <form
-        className="flex flex-wrap items-end justify-center gap-3 no-print"
+        className="mt-4 flex flex-wrap items-end gap-3 no-print"
         onSubmit={(e) => {
           e.preventDefault();
           load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load."));
@@ -75,43 +75,53 @@ function Reports() {
           Print
         </Button>
       </form>
-      <table className="w-full border-collapse text-sm">
+      <table className="mt-4 w-full border-collapse text-[13px]">
         <thead>
-          <tr className="border-b border-line text-left">
-            <th className="w-8 py-2 pr-2 font-semibold text-muted">No.</th>
-            <th className="py-2 pr-2 font-semibold text-navy">Name</th>
-            <th className="py-2 pr-2 font-semibold text-navy">Class</th>
-            <th className="py-2 text-right font-semibold text-navy">Attended</th>
-            <th className="py-2 text-right font-semibold text-navy">Correct</th>
-            <th className="py-2 text-right font-semibold text-navy">Wrong</th>
-            <th className="py-2 text-right font-semibold text-navy">Not attended</th>
-            <th className="py-2 text-right font-semibold text-navy">Total marks</th>
-            <th className="py-2 text-right font-semibold text-navy">Percentage</th>
+          <tr className="bg-navy text-left text-on-navy">
+            <th className="w-10 px-2 py-2 font-semibold">No.</th>
+            <th className="px-2 py-2 font-semibold">Name</th>
+            <th className="px-2 py-2 font-semibold">Class</th>
+            <th className="px-2 py-2 text-center font-semibold">Attended</th>
+            <th className="px-2 py-2 text-center font-semibold">Correct</th>
+            <th className="px-2 py-2 text-center font-semibold">Wrong</th>
+            <th className="px-2 py-2 text-center font-semibold leading-tight">Not<br />attended</th>
+            <th className="px-2 py-2 text-center font-semibold leading-tight">Total<br />marks</th>
+            <th className="px-2 py-2 text-right font-semibold">Percentage</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
             <tr key={row.username} className="border-b border-line">
-              <td className="py-1.5 pr-2 tabular-nums text-muted">{index + 1}</td>
-              <td className="py-1.5 pr-2 font-semibold text-navy">{row.name}</td>
-              <td className="py-1.5 pr-2">{row.className}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.attended}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.correct}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.wrong}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.missed}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.marks}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.percentage}%</td>
+              <td className="px-2 py-1.5 tabular-nums text-muted">{index + 1}</td>
+              <td className="px-2 py-1.5 text-ink">{row.name}</td>
+              <td className="px-2 py-1.5">{row.className}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{row.attended}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{row.correct}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{row.wrong}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{row.missed}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{row.marks}</td>
+              <td className="px-2 py-1.5 text-right tabular-nums">{row.percentage}%</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {report && rows.length === 0 ? <p className="text-center text-sm text-muted">No marks for this day.</p> : null}
+      {report && rows.length === 0 ? <p className="mt-4 text-sm text-muted">No marks for this day.</p> : null}
       {report?.questionRemoved ? (
-        <p className="border-t border-line pt-3 text-center text-sm text-navy">
+        <p className="mt-4 border-l-4 border-sky-2 pl-3 text-sm text-ink">
           Question removed and mark not added.
-          <span className="font-ml mt-1 block">ഒഴിവാക്കിയ ചോദ്യത്തിന്റെ മാർക്ക് കൂട്ടിയിട്ടില്ല.</span>
+          <span className="font-ml mt-1 block text-muted">ഒഴിവാക്കിയ ചോദ്യത്തിന്റെ മാർക്ക് കൂട്ടിയിട്ടില്ല.</span>
         </p>
       ) : null}
+      {report?.absent.length ? (
+        <p className="mt-4 text-sm leading-relaxed text-ink">
+          <span className="font-semibold text-navy">Not attended: </span>
+          {report.absent.map((student) => `${student.name} (${student.className || "—"})`).join(", ")}
+        </p>
+      ) : null}
+      <footer className="mt-8 hidden justify-between text-xs text-muted print:flex">
+        <span>USS Daily Training — Class 7</span>
+        <span>Page 1 of 1</span>
+      </footer>
     </div>
   );
 }

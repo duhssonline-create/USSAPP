@@ -289,6 +289,7 @@ export type ReportBundle = {
   byDate: { examDate: string; title: string; attempts: number; average: number }[];
   bySubject: SubjectPerf[];
   questionRemoved: boolean;
+  absent: { name: string; className: string }[];
   students: {
     name: string;
     username: string;

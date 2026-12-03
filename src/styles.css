@@ -86,4 +86,8 @@
   .report-sheet table {
     font-size: 11px;
   }
+  .report-sheet thead th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

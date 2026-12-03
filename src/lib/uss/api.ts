@@ -2680,6 +2680,22 @@ export const getReports = createServerFn({ method: "POST" })
       where deq.cancelled = true
         and e.exam_date between ${data.from} and ${data.to}
     `;
+    const absent = await sql<{ name: string; class_name: string }>`
+      select p.full_name as name, p.class_name
+      from profiles p
+      where p.role = 'STUDENT'
+        and p.active = true
+        and p.username <> 'test'
+        and not exists (
+          select 1
+          from student_exam_attempts t
+          join daily_exams e on e.id = t.exam_id
+          where t.student_user_id = p.user_id
+            and t.status = 'submitted'
+            and e.exam_date between ${data.from} and ${data.to}
+        )
+      order by p.class_name, p.full_name
+    `;
     const ranked = students
       .map((s) => {
         const attended = s.correct + s.wrong;
@@ -2712,6 +2728,7 @@ export const getReports = createServerFn({ method: "POST" })
         answered: s.answered,
       })),
       questionRemoved: (removed[0]?.n ?? 0) > 0,
+      absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "" })),
       students: ranked,
     };
   });
