@@ -132,7 +132,7 @@ export type ExamSummary = {
 
 export type ExamDetail = ExamSummary & {
   questionIds: string[];
-  questions: { id: string; promptEn: string; subjectName: string; status: QuestionStatus }[];
+  questions: { id: string; promptEn: string; subjectName: string; status: QuestionStatus; cancelled: boolean }[];
 };
 
 export type PreviewQuestion = {
@@ -226,6 +226,7 @@ export type ResultQuestion = {
   correctOption: string | null;
   isCorrect: boolean | null;
   explanation: string | null;
+  counted: boolean;
   options: { key: string; text: string }[];
 };
 

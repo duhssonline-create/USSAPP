@@ -612,7 +612,10 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
     returning id, exam_id
   `;
   if (!locked[0]) return;
+  await writeScore(sql, attemptId);
+}
 
+async function writeScore(sql: Sql, attemptId: number) {
   const settings = await readSettings(sql);
   const rows = await sql<{
     id: string;
@@ -626,6 +629,7 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
     join subjects s on s.id = q.subject_id
     left join student_answers a on a.attempt_id = t.id and a.question_id = q.id
     where t.id = ${attemptId}
+      and deq.cancelled = false
       and (
         s.kind <> 'first_language'
         or t.language_code = ''
@@ -661,8 +665,22 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
       ${correct}, ${incorrect}, ${unanswered}, ${rows.length},
       ${round2(marks)}, ${round2(maxMarks)}, ${round2(percentage)}
     )
-    on conflict (attempt_id) do nothing
+    on conflict (attempt_id) do update set
+      correct_count = excluded.correct_count,
+      incorrect_count = excluded.incorrect_count,
+      unanswered_count = excluded.unanswered_count,
+      total_count = excluded.total_count,
+      marks = excluded.marks,
+      max_marks = excluded.max_marks,
+      percentage = excluded.percentage
   `;
+}
+
+async function rescoreExam(sql: Sql, examId: number) {
+  const attempts = await sql<{ id: number }>`
+    select id from student_exam_attempts where exam_id = ${examId} and status = 'submitted'
+  `;
+  for (const attempt of attempts) await writeScore(sql, attempt.id);
 }
 
 export const getSchoolMeta = createServerFn({ method: "GET" }).handler(async (): Promise<SchoolMeta> => {
@@ -1681,9 +1699,10 @@ export const getExam = createServerFn({ method: "POST" })
       subject_name: string;
       status: QuestionStatus;
       sort_order: number;
+      cancelled: boolean;
     }>`
       select deq.question_id, coalesce(en.prompt, '') as prompt_en, s.name_en as subject_name,
-             q.status, deq.sort_order
+             q.status, deq.sort_order, deq.cancelled
       from daily_exam_questions deq
       join questions q on q.id = deq.question_id
       join subjects s on s.id = q.subject_id
@@ -1699,8 +1718,32 @@ export const getExam = createServerFn({ method: "POST" })
         promptEn: q.prompt_en,
         subjectName: q.subject_name,
         status: q.status,
+        cancelled: Boolean(q.cancelled),
       })),
     };
+  });
+
+export const cancelExamQuestion = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { examId: number; questionId: string }) => {
+    const examId = Number(input?.examId);
+    const questionId = String(input?.questionId ?? "").trim();
+    if (!Number.isInteger(examId) || !questionId) throw new Error("Missing question.");
+    return { examId, questionId };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    const updated = await sql<{ question_id: string }>`
+      update daily_exam_questions
+      set cancelled = true
+      where exam_id = ${data.examId} and question_id = ${data.questionId} and cancelled = false
+      returning question_id
+    `;
+    if (!updated[0]) throw new Error("That question is not on this paper.");
+    await rescoreExam(sql, data.examId);
+    await audit(sql, context.userId, "cancel_question", "exam", String(data.examId), data.questionId);
+    return { ok: true };
   });
 
 function parseExamInput(raw: ExamInput): ExamInput {
@@ -2340,6 +2383,7 @@ export const getResult = createServerFn({ method: "POST" })
       join subjects s on s.id = q.subject_id
       left join student_answers a on a.question_id = q.id and a.attempt_id = ${row.id}
       where deq.exam_id = ${row.exam_id}
+        and deq.cancelled = false
         and (
           s.kind <> 'first_language'
           or ${row.language_code} = ''
@@ -2364,6 +2408,7 @@ export const getResult = createServerFn({ method: "POST" })
       explanation_fallback: string;
       selected_option: string | null;
       has_image: boolean;
+      cancelled: boolean;
       subject_code: string;
       subject_name: string;
     }>`
@@ -2375,6 +2420,7 @@ export const getResult = createServerFn({ method: "POST" })
              case when ${locale} = 'ml' then q.explanation_en else q.explanation_ml end as explanation_fallback,
              a.selected_option,
              exists(select 1 from question_images i where i.question_id = q.id) as has_image,
+             deq.cancelled,
              s.code as subject_code,
              s.name_en as subject_name
       from daily_exam_questions deq
@@ -2430,9 +2476,10 @@ export const getResult = createServerFn({ method: "POST" })
         hasImage: Boolean(q.has_image),
         rtl: isRtlSubject(q.subject_code, q.subject_name),
         selected: q.selected_option,
-        correctOption: reveal ? q.correct_option : null,
-        isCorrect: reveal ? q.selected_option != null && q.selected_option === q.correct_option : null,
-        explanation: reveal ? (q.explanation || q.explanation_fallback || "").trim() || null : null,
+        correctOption: reveal && !q.cancelled ? q.correct_option : null,
+        isCorrect: reveal && !q.cancelled ? q.selected_option != null && q.selected_option === q.correct_option : null,
+        explanation: reveal && !q.cancelled ? (q.explanation || q.explanation_fallback || "").trim() || null : null,
+        counted: !q.cancelled,
         options: optionRows
           .filter((o) => o.question_id === q.id)
           .slice(0, q.option_count)
@@ -2463,6 +2510,10 @@ export const getTeacherBoard = createServerFn({ method: "GET" })
        join subjects s on s.id = q.subject_id
        where q.subject_id in (${placeholders})
          and t.student_user_id not in (select user_id from profiles where username = 'test')
+         and not exists (
+           select 1 from daily_exam_questions deq
+           where deq.exam_id = t.exam_id and deq.question_id = a.question_id and deq.cancelled
+         )
        group by s.id, s.name_en, s.name_ml, s.sort_order
        order by s.sort_order`,
       ids,
@@ -2478,6 +2529,10 @@ export const getTeacherBoard = createServerFn({ method: "GET" })
        join subjects s on s.id = q.subject_id
        where q.subject_id in (${placeholders})
          and p.username <> 'test'
+         and not exists (
+           select 1 from daily_exam_questions deq
+           where deq.exam_id = t.exam_id and deq.question_id = a.question_id and deq.cancelled
+         )
        group by p.user_id, p.full_name, s.id, s.name_en
        order by p.full_name, s.name_en`,
       ids,
@@ -2567,6 +2622,10 @@ export const getReports = createServerFn({ method: "POST" })
       join subjects s on s.id = q.subject_id
       where e.exam_date between ${data.from} and ${data.to}
         and t.student_user_id not in (select user_id from profiles where username = 'test')
+        and not exists (
+          select 1 from daily_exam_questions deq
+          where deq.exam_id = t.exam_id and deq.question_id = a.question_id and deq.cancelled
+        )
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;

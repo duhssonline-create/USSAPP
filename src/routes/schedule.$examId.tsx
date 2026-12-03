@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote, Field, PageIntro, SelectInput, TextInput } from "@/components/ui";
-import { clearExamAttempts, getExam, getSettings, listQuestions, saveExam } from "@/lib/uss/api";
+import { cancelExamQuestion, clearExamAttempts, getExam, getSettings, listQuestions, saveExam } from "@/lib/uss/api";
 import { formatDay, isoToIstLocal, todayIst } from "@/lib/uss/school";
 import type { ExamStatus, QuestionListItem, RevealMode } from "@/lib/uss/types";
 
@@ -74,6 +74,7 @@ function ExamEditor({ examId }: { examId: string }) {
   const [status, setStatus] = useState<ExamStatus>("draft");
   const [reveal, setReveal] = useState<RevealMode>("after_window");
   const [picked, setPicked] = useState<string[]>([]);
+  const [cancelled, setCancelled] = useState<string[]>([]);
   const [bank, setBank] = useState<QuestionListItem[]>([]);
   const [attemptCount, setAttemptCount] = useState(0);
   const [search, setSearch] = useState("");
@@ -100,6 +101,7 @@ function ExamEditor({ examId }: { examId: string }) {
         setStatus(exam.status);
         setReveal(exam.reveal);
         setPicked(exam.questionIds);
+        setCancelled(exam.questions.filter((question) => question.cancelled).map((question) => question.id));
         setAttemptCount(exam.attemptCount);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the paper."));
@@ -125,6 +127,17 @@ function ExamEditor({ examId }: { examId: string }) {
       next.splice(j, 0, item);
       return next;
     });
+  }
+
+  function cancelQuestion(id: string) {
+    if (isNew || cancelled.includes(id)) return;
+    if (!window.confirm("Leave this question on the paper, but do not count it in marks or reports?")) return;
+    setBusy(true);
+    setError(null);
+    cancelExamQuestion({ data: { examId: Number(examId), questionId: id } })
+      .then(() => setCancelled((list) => [...list, id]))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not leave that question out of the marks."))
+      .finally(() => setBusy(false));
   }
 
   async function save() {
@@ -201,11 +214,17 @@ function ExamEditor({ examId }: { examId: string }) {
               <li key={id} className="flex items-center justify-between gap-2 text-sm">
                 <span>
                   <span className="font-semibold text-navy">{index + 1}. {id}</span> {q ? q.promptEn.slice(0, 80) : ""}
+                  {cancelled.includes(id) ? <span className="text-muted"> · Not counted</span> : ""}
                 </span>
                 <span className="flex gap-1">
                   <Button variant="ghost" onClick={() => move(id, -1)}>Up</Button>
                   <Button variant="ghost" onClick={() => move(id, 1)}>Down</Button>
                   <Button variant="ghost" onClick={() => setPicked(picked.filter((item) => item !== id))}>Remove</Button>
+                  {!isNew ? (
+                    <Button variant="ghost" className="px-3" disabled={busy || cancelled.includes(id)} onClick={() => cancelQuestion(id)}>
+                      Don't count
+                    </Button>
+                  ) : null}
                 </span>
               </li>
             );

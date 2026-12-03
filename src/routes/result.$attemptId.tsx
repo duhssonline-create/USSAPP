@@ -86,7 +86,9 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           <article key={q.id} className="rounded-lg border border-line bg-card p-4" dir={q.rtl ? "rtl" : "ltr"}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-muted">Question {q.number}</p>
-              {result.reveal ? (
+              {q.counted === false ? (
+                <Badge>Not counted</Badge>
+              ) : result.reveal ? (
                 <Badge tone={q.isCorrect ? "good" : q.selected ? "bad" : "warn"}>
                   {q.isCorrect ? "Correct" : q.selected ? "Incorrect" : "Unanswered"}
                 </Badge>
