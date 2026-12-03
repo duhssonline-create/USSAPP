@@ -297,7 +297,7 @@ export type ReportBundle = {
     correct: number;
     wrong: number;
     missed: number;
-    accuracy: number;
+    marks: number;
     percentage: number;
   }[];
 };

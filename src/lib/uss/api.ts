@@ -2693,7 +2693,7 @@ export const getReports = createServerFn({ method: "POST" })
           correct: s.correct,
           wrong: s.wrong,
           missed: s.missed,
-          accuracy: attended > 0 ? round2((s.correct / attended) * 100) : 0,
+          marks: round2(marks),
           percentage: max > 0 ? round2((marks / max) * 100) : 0,
         };
       })

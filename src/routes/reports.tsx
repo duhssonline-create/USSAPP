@@ -32,10 +32,10 @@ function Reports() {
   function exportCsv() {
     if (!report) return;
     const lines = [
-      "No,Name,Class,Attended,Correct,Wrong,Not attended,Accuracy,Percentage",
+      "No,Name,Class,Attended,Correct,Wrong,Not attended,Total marks,Percentage",
       ...report.students.map(
         (row, index) =>
-          `${index + 1},${csv(row.name)},${csv(row.className)},${row.attended},${row.correct},${row.wrong},${row.missed},${row.accuracy},${row.percentage}`,
+          `${index + 1},${csv(row.name)},${csv(row.className)},${row.attended},${row.correct},${row.wrong},${row.missed},${row.marks},${row.percentage}`,
       ),
     ];
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
@@ -85,7 +85,7 @@ function Reports() {
             <th className="py-2 text-right font-semibold text-navy">Correct</th>
             <th className="py-2 text-right font-semibold text-navy">Wrong</th>
             <th className="py-2 text-right font-semibold text-navy">Not attended</th>
-            <th className="py-2 text-right font-semibold text-navy">Accuracy</th>
+            <th className="py-2 text-right font-semibold text-navy">Total marks</th>
             <th className="py-2 text-right font-semibold text-navy">Percentage</th>
           </tr>
         </thead>
@@ -99,7 +99,7 @@ function Reports() {
               <td className="py-1.5 text-right tabular-nums">{row.correct}</td>
               <td className="py-1.5 text-right tabular-nums">{row.wrong}</td>
               <td className="py-1.5 text-right tabular-nums">{row.missed}</td>
-              <td className="py-1.5 text-right tabular-nums">{row.accuracy}%</td>
+              <td className="py-1.5 text-right tabular-nums">{row.marks}</td>
               <td className="py-1.5 text-right tabular-nums">{row.percentage}%</td>
             </tr>
           ))}
