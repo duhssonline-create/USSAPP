@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, Field, PageIntro, Stat, TextArea, TextInput } from "@/components/ui";
-import { getAdminOverview, listAnnouncements, saveAnnouncement } from "@/lib/uss/api";
+import { deleteAnnouncement, getAdminOverview, listAnnouncements, saveAnnouncement } from "@/lib/uss/api";
 import type { AdminOverview, Announcement } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/admin")({ component: AdminPage });
@@ -94,14 +94,28 @@ function AdminDesk() {
                 <span className="font-semibold text-navy">{note.title}. </span>
                 {note.body}
               </span>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  saveAnnouncement({ data: { id: note.id, title: note.title, body: note.body, active: !note.active } }).then(load)
-                }
-              >
-                {note.active ? "Hide" : "Show"}
-              </Button>
+              <span className="flex shrink-0 gap-1">
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    saveAnnouncement({ data: { id: note.id, title: note.title, body: note.body, active: !note.active } }).then(load)
+                  }
+                >
+                  {note.active ? "Hide" : "Show"}
+                </Button>
+                <Button
+                  variant="danger"
+                  className="px-3"
+                  onClick={() => {
+                    if (!window.confirm(`Delete “${note.title}”?`)) return;
+                    deleteAnnouncement({ data: note.id })
+                      .then(load)
+                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete."));
+                  }}
+                >
+                  Delete
+                </Button>
+              </span>
             </li>
           ))}
         </ul>

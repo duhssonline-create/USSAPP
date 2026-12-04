@@ -2896,6 +2896,21 @@ export const saveAnnouncement = createServerFn({ method: "POST" })
     return { id: rows[0].id };
   });
 
+export const deleteAnnouncement = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: number) => {
+    const n = Number(id);
+    if (!Number.isInteger(n)) throw new Error("Missing announcement.");
+    return n;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    await sql`delete from announcements where id = ${data}`;
+    await audit(sql, context.userId, "delete_announcement", "announcement", String(data), "");
+    return { ok: true };
+  });
+
 export const listAudit = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<AuditRow[]> => {
