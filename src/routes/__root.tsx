@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { StaleAssetReload } from "@/lib/error-component";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "USS Daily Training — Class 7";
@@ -33,6 +34,7 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
+        <StaleAssetReload />
         <PreviewHostBridge />
         <AuthProvider>
           <Outlet />
