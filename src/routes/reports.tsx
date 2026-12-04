@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, Field, TextInput } from "@/components/ui";
@@ -21,14 +21,31 @@ function Reports() {
   const [report, setReport] = useState<ReportBundle | null>(null);
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
 
   function load(next = day) {
+    const id = request.current + 1;
+    request.current = id;
     setLeftOut([]);
-    return getReports({ data: { from: next, to: next } }).then(setReport);
+    setError(null);
+    setBusy(true);
+    return getReports({ data: { from: next, to: next } })
+      .then((bundle) => {
+        if (request.current !== id) return;
+        setReport(bundle);
+      })
+      .catch((e: unknown) => {
+        if (request.current !== id) return;
+        setError(e instanceof Error ? e.message : "Could not load reports.");
+      })
+      .finally(() => {
+        if (request.current === id) setBusy(false);
+      });
   }
 
   useEffect(() => {
-    load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load reports."));
+    void load();
   }, []);
 
   function exportCsv() {
@@ -72,13 +89,15 @@ function Reports() {
         className="mt-4 flex flex-wrap items-end gap-3 no-print"
         onSubmit={(e) => {
           e.preventDefault();
-          load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load."));
+          void load();
         }}
       >
         <Field label="Date">
           <TextInput type="date" value={day} onChange={(e) => setDay(e.target.value)} />
         </Field>
-        <Button type="submit">Show</Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Loading…" : "Show"}
+        </Button>
         <Button variant="secondary" onClick={exportCsv}>
           Export
         </Button>

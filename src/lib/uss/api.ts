@@ -2662,10 +2662,6 @@ export const getReports = createServerFn({ method: "POST" })
     const sql = await getSql();
     await requireActive(sql, context.userId, ["ADMIN"]);
     const settings = await readSettings(sql);
-    const exams = await sql<{ id: number }>`
-      select id from daily_exams where exam_date between ${data.from} and ${data.to}
-    `;
-    for (const exam of exams) await rescoreExam(sql, exam.id);
     const byDate = await sql<{ exam_date: string; title: string; attempts: number; average: unknown }>`
       select e.exam_date::text as exam_date, e.title,
              count(r.id)::int as attempts,
