@@ -19,9 +19,10 @@ function ReportsPage() {
 function Reports() {
   const [day, setDay] = useState(todayIst());
   const [report, setReport] = useState<ReportBundle | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
 
   function load(next = day) {
+    setLeftOut([]);
     return getReports({ data: { from: next, to: next } }).then(setReport);
   }
 
@@ -33,7 +34,7 @@ function Reports() {
     if (!report) return;
     const lines = [
       "No,Name,Class,Attended,Correct,Wrong,Not attended,Total marks,Percentage",
-      ...report.students.map(
+      ...rows.map(
         (row, index) =>
           `${index + 1},${csv(row.name)},${csv(row.className)},${row.attended},${row.correct},${row.wrong},${row.missed},${row.marks},${row.percentage}`,
       ),
@@ -55,7 +56,8 @@ function Reports() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not reset that student."));
   }
 
-  const rows = report?.students ?? [];
+  const rows = (report?.students ?? []).filter((row) => !leftOut.includes(row.username));
+  const absent = (report?.absent ?? []).filter((row) => !leftOut.includes(`absent:${row.username}`));
 
   return (
     <div className="report-sheet mx-auto max-w-4xl bg-card px-4 py-5 text-ink sm:px-6">
@@ -118,6 +120,13 @@ function Reports() {
                 >
                   Reset
                 </button>
+                <button
+                  type="button"
+                  className="ml-3 text-sm font-semibold text-bad underline"
+                  onClick={() => setLeftOut((list) => [...list, row.username])}
+                >
+                  Leave out
+                </button>
               </td>
             </tr>
           ))}
@@ -130,10 +139,22 @@ function Reports() {
           <span className="font-ml mt-1 block text-muted">ഒഴിവാക്കിയ ചോദ്യത്തിന്റെ മാർക്ക് കൂട്ടിയിട്ടില്ല.</span>
         </p>
       ) : null}
-      {report?.absent.length ? (
+      {absent.length ? (
         <p className="mt-4 text-sm leading-relaxed text-ink">
           <span className="font-semibold text-navy">Not attended: </span>
-          {report.absent.map((student) => `${student.name} (${student.className || "—"})`).join(", ")}
+          {absent.map((student, index) => (
+            <span key={student.username}>
+              {index ? ", " : ""}
+              {student.name} ({student.className || "—"})
+              <button
+                type="button"
+                className="no-print ml-1 text-bad"
+                onClick={() => setLeftOut((list) => [...list, `absent:${student.username}`])}
+              >
+                ×
+              </button>
+            </span>
+          ))}
         </p>
       ) : null}
       <footer className="mt-8 hidden justify-between text-xs text-muted print:flex">

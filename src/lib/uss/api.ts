@@ -2741,8 +2741,8 @@ export const getReports = createServerFn({ method: "POST" })
       where deq.cancelled = true
         and e.exam_date between ${data.from} and ${data.to}
     `;
-    const absent = await sql<{ name: string; class_name: string }>`
-      select p.full_name as name, p.class_name
+    const absent = await sql<{ name: string; class_name: string; username: string }>`
+      select p.full_name as name, p.class_name, p.username
       from profiles p
       where p.role = 'STUDENT'
         and p.active = true
@@ -2789,7 +2789,7 @@ export const getReports = createServerFn({ method: "POST" })
         answered: s.answered,
       })),
       questionRemoved: (removed[0]?.n ?? 0) > 0,
-      absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "" })),
+      absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
       students: ranked,
     };
   });
