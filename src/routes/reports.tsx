@@ -20,6 +20,7 @@ function Reports() {
   const [day, setDay] = useState(todayIst());
   const [report, setReport] = useState<ReportBundle | null>(null);
   const [leftOut, setLeftOut] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   function load(next = day) {
     setLeftOut([]);
