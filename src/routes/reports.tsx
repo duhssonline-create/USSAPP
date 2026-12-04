@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, Field, TextInput } from "@/components/ui";
-import { getReports } from "@/lib/uss/api";
+import { getReports, resetStudentExam } from "@/lib/uss/api";
 import { formatDay, todayIst } from "@/lib/uss/school";
 import type { ReportBundle } from "@/lib/uss/types";
 
@@ -47,6 +47,14 @@ function Reports() {
     URL.revokeObjectURL(url);
   }
 
+  function resetStudent(name: string, username: string) {
+    if (!window.confirm(`Reset this paper for ${name}? Their marks will be removed and they can sit again.`)) return;
+    setError(null);
+    resetStudentExam({ data: { username, day } })
+      .then(() => load())
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not reset that student."));
+  }
+
   const rows = report?.students ?? [];
 
   return (
@@ -87,6 +95,7 @@ function Reports() {
             <th className="px-2 py-2 text-center font-semibold leading-tight">Not<br />attended</th>
             <th className="px-2 py-2 text-center font-semibold leading-tight">Total<br />marks</th>
             <th className="px-2 py-2 text-right font-semibold">Percentage</th>
+            <th className="no-print px-2 py-2 font-semibold" />
           </tr>
         </thead>
         <tbody>
@@ -101,6 +110,15 @@ function Reports() {
               <td className="px-2 py-1.5 text-center tabular-nums">{row.missed}</td>
               <td className="px-2 py-1.5 text-center tabular-nums">{row.marks}</td>
               <td className="px-2 py-1.5 text-right tabular-nums">{row.percentage}%</td>
+              <td className="no-print px-2 py-1.5 text-right">
+                <button
+                  type="button"
+                  className="text-sm font-semibold text-navy underline"
+                  onClick={() => resetStudent(row.name, row.username)}
+                >
+                  Reset
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

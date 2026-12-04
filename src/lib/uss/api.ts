@@ -553,7 +553,13 @@ function deadlineFor(started: Date, durationMinutes: number, endsAt: string | nu
   return byDuration.getTime() < end.getTime() ? byDuration : end;
 }
 
-async function clockEnd(sql: Sql, exam: { status: string; ends_at: unknown }, userId: string) {
+async function clockEnd(sql: Sql, exam: { id: number; status: string; ends_at: unknown }, userId: string) {
+  const reopen = await sql<{ n: number }>`
+    select 1 as n from exam_reopens
+    where exam_id = ${exam.id} and student_user_id = ${userId} and until > now()
+    limit 1
+  `;
+  if (reopen[0]) return null;
   if (exam.status !== "draft") return asIso(exam.ends_at);
   const who = await sql<{ username: string }>`select username from profiles where user_id = ${userId}`;
   return who[0]?.username === "test" ? null : asIso(exam.ends_at);
@@ -613,6 +619,11 @@ async function scoreAttempt(sql: Sql, attemptId: number, auto: boolean) {
   `;
   if (!locked[0]) return;
   await writeScore(sql, attemptId);
+  await sql`
+    delete from exam_reopens
+    where exam_id = ${locked[0].exam_id}
+      and student_user_id = (select student_user_id from student_exam_attempts where id = ${attemptId})
+  `;
 }
 
 async function writeScore(sql: Sql, attemptId: number) {
@@ -1878,6 +1889,47 @@ export const clearExamAttempts = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const resetStudentExam = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { username: string; day: string }) => {
+    const username = String(input?.username ?? "").trim();
+    const day = String(input?.day ?? "").slice(0, 10);
+    if (!username || !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("Choose the student and the day.");
+    return { username, day };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    const student = await sql<{ user_id: string; full_name: string }>`
+      select user_id, full_name from profiles
+      where username = ${data.username} and role = 'STUDENT'
+      limit 1
+    `;
+    if (!student[0]) throw new Error("Student not found.");
+    const attempts = await sql<{ exam_id: number; duration_minutes: number }>`
+      select t.exam_id, e.duration_minutes
+      from student_exam_attempts t
+      join daily_exams e on e.id = t.exam_id
+      where t.student_user_id = ${student[0].user_id}
+        and t.status = 'submitted'
+        and e.exam_date = ${data.day}::date
+    `;
+    if (!attempts.length) throw new Error("This student has not submitted that paper.");
+    for (const attempt of attempts) {
+      await sql`
+        delete from student_exam_attempts
+        where exam_id = ${attempt.exam_id} and student_user_id = ${student[0].user_id}
+      `;
+      await sql`
+        insert into exam_reopens (exam_id, student_user_id, until)
+        values (${attempt.exam_id}, ${student[0].user_id}, now() + (${attempt.duration_minutes} * interval '1 minute'))
+        on conflict (exam_id, student_user_id) do update set until = excluded.until
+      `;
+    }
+    await audit(sql, context.userId, "reset_student", "exam", data.day, student[0].full_name);
+    return { ok: true };
+  });
+
 export const publishExam = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((id: number) => {
@@ -1930,13 +1982,16 @@ export const getStudentHome = createServerFn({ method: "GET" })
       attempt_status: "in_progress" | "submitted" | null;
       percentage: unknown;
       status: string;
+      reopen_until: unknown;
     }>`
       select e.id, e.exam_date::text as exam_date, e.title, e.duration_minutes, e.starts_at, e.ends_at,
-             e.status, t.id as attempt_id, t.status as attempt_status, r.percentage
+             e.status, t.id as attempt_id, t.status as attempt_status, r.percentage, er.until as reopen_until
       from daily_exams e
       left join student_exam_attempts t
         on t.exam_id = e.id and t.student_user_id = ${me.user_id}
       left join results r on r.attempt_id = t.id
+      left join exam_reopens er
+        on er.exam_id = e.id and er.student_user_id = ${me.user_id} and er.until > now()
       where (
           (
             (e.status = 'published' or (${me.username} = 'test' and e.status = 'draft'))
@@ -1968,6 +2023,7 @@ export const getStudentHome = createServerFn({ method: "GET" })
           now,
         );
         const early = me.username === "test" && (e.status === "draft" || scheduled === "upcoming");
+        const reopened = e.reopen_until != null;
         return {
           id: e.id,
           examDate: asDay(e.exam_date) ?? "",
@@ -1975,7 +2031,7 @@ export const getStudentHome = createServerFn({ method: "GET" })
           durationMinutes: e.duration_minutes,
           startsAt,
           endsAt,
-          phase: early ? "open" : scheduled,
+          phase: early || reopened ? "open" : scheduled,
           attemptId: e.attempt_id,
           attemptStatus: e.attempt_status,
           percentage: e.percentage == null ? null : round2(asNum(e.percentage)),
@@ -2181,8 +2237,13 @@ export const openAttempt = createServerFn({ method: "POST" })
       },
       now,
     );
-    if (me.username !== "test" && phase !== "open") throw new Error("This examination is not open.");
-    if (me.username === "test" && !draftCheck && phase === "closed") throw new Error("This examination is not open.");
+    const reopened = await sql<{ n: number }>`
+      select 1 as n from exam_reopens
+      where exam_id = ${exam.id} and student_user_id = ${me.user_id} and until > now()
+      limit 1
+    `;
+    if (!reopened[0] && me.username !== "test" && phase !== "open") throw new Error("This examination is not open.");
+    if (!reopened[0] && me.username === "test" && !draftCheck && phase === "closed") throw new Error("This examination is not open.");
     const created = await sql<{ id: number }>`
       insert into student_exam_attempts (exam_id, student_user_id, language_code)
       values (${data.examId}, ${me.user_id}, ${picked})
