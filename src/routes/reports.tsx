@@ -106,7 +106,7 @@ function Reports() {
             marks: 0,
             percentage: 0,
           })),
-      ].sort((a, b) => b.percentage - a.percentage || b.papers - a.papers || a.name.localeCompare(b.name))
+      ].sort((a, b) => b.papers - a.papers || b.percentage - a.percentage || a.name.localeCompare(b.name))
     : present;
 
   return (
