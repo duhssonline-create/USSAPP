@@ -2696,6 +2696,7 @@ export const getReports = createServerFn({ method: "POST" })
       username: string;
       class_name: string;
       total: number;
+      papers: number;
       correct: number;
       wrong: number;
       missed: number;
@@ -2703,6 +2704,7 @@ export const getReports = createServerFn({ method: "POST" })
     }>`
       select p.full_name as name, p.username, p.class_name,
              count(q.id)::int as total,
+             count(distinct t.exam_id)::int as papers,
              count(*) filter (where a.selected_option is not null and a.selected_option = q.correct_option)::int as correct,
              count(*) filter (where a.selected_option is not null and a.selected_option <> q.correct_option)::int as wrong,
              count(*) filter (where a.selected_option is null)::int as missed,
@@ -2729,6 +2731,12 @@ export const getReports = createServerFn({ method: "POST" })
           or s.code = t.language_code
         )
       group by p.user_id, p.full_name, p.username, p.class_name
+    `;
+    const held = await sql<{ n: number }>`
+      select count(*)::int as n
+      from daily_exams
+      where status = 'published'
+        and exam_date between ${data.from} and ${data.to}
     `;
     const removed = await sql<{ n: number }>`
       select count(*)::int as n
@@ -2762,6 +2770,7 @@ export const getReports = createServerFn({ method: "POST" })
           name: s.name,
           username: s.username,
           className: s.class_name ?? "",
+          papers: s.papers,
           attended,
           correct: s.correct,
           wrong: s.wrong,
@@ -2785,6 +2794,7 @@ export const getReports = createServerFn({ method: "POST" })
         answered: s.answered,
       })),
       questionRemoved: (removed[0]?.n ?? 0) > 0,
+      papersHeld: held[0]?.n ?? 0,
       absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
       students: ranked,
     };
