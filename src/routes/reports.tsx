@@ -222,12 +222,6 @@ function Reports() {
         </tbody>
       </table>
       {report && rows.length === 0 ? <p className="mt-4 text-sm text-muted">No marks for this day.</p> : null}
-      {report?.questionRemoved ? (
-        <p className="mt-4 border-l-4 border-sky-2 pl-3 text-sm text-ink">
-          Question removed and mark not added.
-          <span className="font-ml mt-1 block text-muted">ഒഴിവാക്കിയ ചോദ്യത്തിന്റെ മാർക്ക് കൂട്ടിയിട്ടില്ല.</span>
-        </p>
-      ) : null}
       {!span && absent.length ? (
         <p className="mt-4 text-sm leading-relaxed text-ink">
           <span className="font-semibold text-navy">Not attended: </span>
