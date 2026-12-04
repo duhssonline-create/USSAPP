@@ -27,6 +27,11 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap",
       },
     ],
+    scripts: [
+      {
+        children: `window.addEventListener("vite:preloadError",function(e){e.preventDefault();var k="uss-reload-once";if(sessionStorage.getItem(k)==="1")return;sessionStorage.setItem(k,"1");location.reload()});window.addEventListener("unhandledrejection",function(e){var m=String(e.reason&&(e.reason.message||e.reason)||"");if(m.indexOf("dynamically imported module")<0&&m.indexOf("module script failed")<0)return;e.preventDefault();var k="uss-reload-once";if(sessionStorage.getItem(k)==="1")return;sessionStorage.setItem(k,"1");location.reload()});`,
+      },
+    ],
   }),
   component: () => (
     <html lang="en" suppressHydrationWarning>
