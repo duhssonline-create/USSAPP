@@ -224,7 +224,7 @@ function drawAnswers(result: AttemptResult): HTMLCanvasElement[] {
   for (const question of result.questions) {
     ctx.fillStyle = "#122033";
     ctx.font = '600 28px "Noto Sans Malayalam", "Source Sans 3", sans-serif';
-    const prompt = wrap(ctx, `${question.number}. ${question.prompt || "Question"}`, 1080);
+    const prompt = wrap(ctx, plainMath(`${question.number}. ${question.prompt || "Question"}`), 1080);
     ensure(prompt.length * 38 + 40);
     for (const line of prompt) {
       ctx.fillText(line, 72, y);
@@ -232,7 +232,7 @@ function drawAnswers(result: AttemptResult): HTMLCanvasElement[] {
     }
     ctx.font = '400 26px "Noto Sans Malayalam", "Source Sans 3", sans-serif';
     for (const option of question.options) {
-      const lines = wrap(ctx, `${option.key}. ${option.text}`, 1040);
+      const lines = wrap(ctx, plainMath(`${option.key}. ${option.text}`), 1040);
       ensure(lines.length * 34 + 8);
       for (const line of lines) {
         ctx.fillText(line, 96, y);
@@ -320,11 +320,35 @@ export async function downloadAnswerPdf(result: AttemptResult) {
   downloadBlob(new Blob([pdf], { type: "application/pdf" }), `uss-answers-${filePart(result.studentName)}.pdf`);
 }
 
+function superOf(text: string) {
+  const mark: Record<string, string> = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", a: "ᵃ", b: "ᵇ", x: "ˣ", y: "ʸ",
+  };
+  return [...text].map((ch) => mark[ch] ?? ch).join("");
+}
+
+function prettyFraction(num: string, den: string) {
+  const key = `${num.trim()}/${den.trim()}`;
+  const known: Record<string, string> = {
+    "1/2": "½", "1/3": "⅓", "2/3": "⅔", "1/4": "¼", "3/4": "¾",
+    "1/5": "⅕", "2/5": "⅖", "3/5": "⅗", "4/5": "⅘",
+    "1/6": "⅙", "5/6": "⅚", "1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞",
+  };
+  return known[key] ?? key;
+}
+
 function plainMath(text: string) {
-  return text
-    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
-    .replace(/\^\{([^{}]+)\}/g, "^$1")
-    .replace(/\$/g, "");
+  let out = text.replace(/\$/g, "");
+  const frac = /[\\/|¥＼⧵](?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const next = out.replace(frac, (_all, num, den) => prettyFraction(String(num), String(den)));
+    if (next === out) break;
+    out = next;
+  }
+  out = out.replace(/\^\{([^{}]+)\}/g, (_all, inner) => superOf(String(inner)));
+  out = out.replace(/\^([0-9])/g, (_all, digit) => superOf(String(digit)));
+  return out;
 }
 
 function loadImage(src: string) {
