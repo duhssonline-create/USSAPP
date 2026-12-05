@@ -356,164 +356,226 @@ export async function downloadWrittenPaper(paper: WrittenPaper) {
 function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement>) {
   const width = 1240;
   const height = 1754;
-  const left = 72;
-  const right = width - 72;
+  const left = 64;
+  const right = width - 64;
   const inner = right - left;
+  const bottom = height - 78;
   const ml = paper.medium === "ml";
   const face = '"Noto Sans Malayalam", "Source Sans 3", sans-serif';
+  const colGap = 32;
+  const colW = Math.floor((inner - colGap) / 2);
   const pages: HTMLCanvasElement[] = [];
   let canvas = document.createElement("canvas");
-  let ctx = canvas.getContext("2d");
+  let ctx: CanvasRenderingContext2D | null = canvas.getContext("2d");
   let y = 0;
   let pageNo = 0;
+
+  function pen() {
+    if (!ctx) throw new Error("Could not make the question paper.");
+    return ctx;
+  }
 
   function fresh(first: boolean) {
     canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const next = canvas.getContext("2d");
-    if (!next) throw new Error("Could not make the question paper.");
-    ctx = next;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = "#0e2a4a";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(36, 36, width - 72, height - 72);
+    ctx = canvas.getContext("2d");
+    const g = pen();
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, width, height);
+    g.strokeStyle = "#0e2a4a";
+    g.lineWidth = 3;
+    g.strokeRect(28, 28, width - 56, height - 56);
     pageNo += 1;
     pages.push(canvas);
     y = first ? drawCover() : drawRunning();
   }
 
   function drawCover() {
-    if (!ctx) return 160;
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#0e2a4a";
-    ctx.font = `700 40px ${face}`;
-    ctx.fillText(paper.schoolName, width / 2, 100);
-    ctx.font = `600 26px ${face}`;
-    ctx.fillText("USS SCHOLARSHIP  ·  CLASS 7", width / 2, 146);
-    ctx.font = `700 32px ${face}`;
-    ctx.fillText(paper.title, width / 2, 196);
-    ctx.font = `400 24px ${face}`;
-    ctx.fillStyle = "#122033";
-    ctx.fillText(formatDay(paper.examDate), width / 2, 236);
-    ctx.fillText(ml ? "മലയാളം മീഡിയം" : "English medium", width / 2, 272);
-    ctx.beginPath();
-    ctx.moveTo(left, 296);
-    ctx.lineTo(right, 296);
-    ctx.stroke();
-    ctx.textAlign = "left";
-    ctx.font = `600 24px ${face}`;
-    const time = ml ? `സമയം: ${paper.durationMinutes} മിനിറ്റ്` : `Time: ${paper.durationMinutes} minutes`;
-    const marks = ml ? `ആകെ മാർക്ക്: ${trimMark(paper.maxMarks)}` : `Maximum marks: ${trimMark(paper.maxMarks)}`;
-    ctx.fillText(time, left, 340);
-    ctx.textAlign = "right";
-    ctx.fillText(marks, right, 340);
-    ctx.textAlign = "left";
-    ctx.font = `400 24px ${face}`;
-    ctx.fillText(ml ? "പേര്: ______________________________" : "Name: ______________________________", left, 392);
-    ctx.fillText(ml ? "ക്ലാസ് & ഡിവിഷൻ: __________" : "Class & division: __________", left + 620, 392);
+    const g = pen();
+    g.textAlign = "center";
+    g.fillStyle = "#0e2a4a";
+    g.font = `700 40px ${face}`;
+    let lineY = 86;
+    for (const line of wrap(g, paper.schoolName, inner)) {
+      g.fillText(line, width / 2, lineY);
+      lineY += 46;
+    }
+    g.font = `600 26px ${face}`;
+    g.fillText("USS SCHOLARSHIP  ·  CLASS 7", width / 2, lineY);
+    lineY += 42;
+    g.font = `700 32px ${face}`;
+    for (const line of wrap(g, paper.title, inner)) {
+      g.fillText(line, width / 2, lineY);
+      lineY += 40;
+    }
+    g.font = `400 24px ${face}`;
+    g.fillStyle = "#122033";
+    g.fillText(`${formatDay(paper.examDate)}   ·   ${ml ? "മലയാളം മീഡിയം" : "English medium"}`, width / 2, lineY);
+    lineY += 18;
+    g.beginPath();
+    g.moveTo(left, lineY);
+    g.lineTo(right, lineY);
+    g.stroke();
+    lineY += 36;
+    g.textAlign = "left";
+    g.font = `600 24px ${face}`;
+    g.fillText(ml ? `സമയം: ${paper.durationMinutes} മിനിറ്റ്` : `Time: ${paper.durationMinutes} minutes`, left, lineY);
+    g.textAlign = "right";
+    g.fillText(ml ? `ആകെ മാർക്ക്: ${trimMark(paper.maxMarks)}` : `Maximum marks: ${trimMark(paper.maxMarks)}`, right, lineY);
+    lineY += 40;
+    g.textAlign = "left";
+    g.font = `400 24px ${face}`;
+    g.fillText(ml ? "പേര്: ____________________________________________" : "Name: ____________________________________________", left, lineY);
+    lineY += 36;
+    g.fillText(ml ? "ക്ലാസ് & ഡിവിഷൻ: ________________" : "Class & division: ________________", left, lineY);
+    lineY += 36;
+    g.font = `400 22px ${face}`;
     const note = ml
       ? "എല്ലാ ചോദ്യങ്ങൾക്കും ഉത്തരമെഴുതുക. ഓരോ ചോദ്യത്തിനും ഒരു മാർക്ക്. ശരിയായ ഉത്തരത്തിന്റെ അക്ഷരം എഴുതുക."
       : "Answer every question. Each question carries one mark. Write the letter of the correct option.";
-    ctx.font = `400 22px ${face}`;
-    const lines = wrap(ctx, note, inner);
-    let noteY = 440;
-    for (const line of lines) {
-      ctx.fillText(line, left, noteY);
-      noteY += 32;
+    for (const line of wrap(g, note, inner)) {
+      g.fillText(line, left, lineY);
+      lineY += 30;
     }
-    return noteY + 16;
+    return lineY + 8;
   }
 
   function drawRunning() {
-    if (!ctx) return 120;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#0e2a4a";
-    ctx.font = `700 22px ${face}`;
-    ctx.fillText(paper.schoolName, left, 78);
-    ctx.textAlign = "right";
-    ctx.font = `400 22px ${face}`;
-    ctx.fillText(paper.title, right, 78);
-    ctx.beginPath();
-    ctx.moveTo(left, 96);
-    ctx.lineTo(right, 96);
-    ctx.stroke();
-    return 130;
+    const g = pen();
+    g.textAlign = "left";
+    g.fillStyle = "#0e2a4a";
+    g.font = `700 22px ${face}`;
+    g.fillText(paper.schoolName, left, 68);
+    g.textAlign = "right";
+    g.font = `400 22px ${face}`;
+    g.fillText(ml ? "മലയാളം മീഡിയം" : "English medium", right, 68);
+    g.beginPath();
+    g.moveTo(left, 84);
+    g.lineTo(right, 84);
+    g.stroke();
+    return 112;
   }
 
   function footer() {
-    if (!ctx) return;
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#5c6d82";
-    ctx.font = `400 20px ${face}`;
-    ctx.fillText(String(pageNo), width / 2, height - 58);
+    const g = pen();
+    g.textAlign = "center";
+    g.fillStyle = "#5c6d82";
+    g.font = `400 20px ${face}`;
+    g.fillText(String(pageNo), width / 2, height - 48);
   }
 
-  function ensure(need: number) {
-    if (y + need > height - 88) {
-      footer();
-      fresh(false);
+  function newPage() {
+    footer();
+    fresh(false);
+  }
+
+  function promptLines(question: WrittenPaper["questions"][number]) {
+    pen().font = `600 26px ${face}`;
+    return wrap(pen(), plainMath(`${question.number}.  ${question.prompt || "Question"}`), inner);
+  }
+
+  function optionPlan(question: WrittenPaper["questions"][number]) {
+    const g = pen();
+    g.font = `400 24px ${face}`;
+    const rows: { kind: "pair" | "stack"; lines: string[][] }[] = [];
+    if (question.rtl) {
+      for (const option of question.options) {
+        rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${option.key})  ${option.text}`), inner)] });
+      }
+      return rows;
     }
+    for (let i = 0; i < question.options.length; i += 2) {
+      const first = wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), colW);
+      const second = question.options[i + 1]
+        ? wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), colW)
+        : null;
+      if (first.length === 1 && (!second || second.length === 1)) rows.push({ kind: "pair", lines: second ? [first, second] : [first] });
+      else {
+        rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), inner)] });
+        if (question.options[i + 1]) {
+          rows.push({
+            kind: "stack",
+            lines: [wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), inner)],
+          });
+        }
+      }
+    }
+    return rows;
+  }
+
+  function optionHeight(rows: { kind: "pair" | "stack"; lines: string[][] }[]) {
+    return rows.reduce((sum, row) => sum + (row.kind === "pair" ? 32 : row.lines[0].length * 32), 0);
+  }
+
+  function pictureSize(id: string) {
+    const picture = pictures.get(id);
+    if (!picture) return null;
+    const scale = Math.min(1, Math.min(inner, 640) / picture.width, 240 / picture.height);
+    return { picture, w: Math.round(picture.width * scale), h: Math.round(picture.height * scale) };
   }
 
   fresh(true);
   let subject = "";
   for (const question of paper.questions) {
-    if (question.subject !== subject) {
+    const showSubject = question.subject !== subject;
+    const prompts = promptLines(question);
+    const options = optionPlan(question);
+    const picture = pictureSize(question.id);
+    const block =
+      (showSubject ? 44 : 0) + prompts.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
+    if (y + block > bottom && y > 180) newPage();
+    if (showSubject) {
+      if (y + 44 > bottom) newPage();
       subject = question.subject;
-      ensure(56);
-      ctx.fillStyle = "#e8eef6";
-      ctx.fillRect(left, y, inner, 40);
-      ctx.fillStyle = "#0e2a4a";
-      ctx.textAlign = "left";
-      ctx.font = `700 22px ${face}`;
-      ctx.fillText(subject.toUpperCase(), left + 12, y + 27);
-      y += 56;
+      const head = pen();
+      head.fillStyle = "#e8eef6";
+      head.fillRect(left, y, inner, 36);
+      head.fillStyle = "#0e2a4a";
+      head.textAlign = "left";
+      head.font = `700 22px ${face}`;
+      const heading = /^[\u0000-\u007f\s&.,'-]+$/.test(question.subject) ? question.subject.toUpperCase() : question.subject;
+      head.fillText(heading, left + 12, y + 25);
+      y += 44;
     }
     const rtl = question.rtl;
-    ctx.textAlign = rtl ? "right" : "left";
-    ctx.fillStyle = "#122033";
-    ctx.font = `600 26px ${face}`;
-    const prompt = wrap(ctx, plainMath(`${question.number}.  ${question.prompt || "Question"}`), inner - 8);
-    ensure(prompt.length * 36 + 24);
-    const textX = rtl ? right : left;
-    for (const line of prompt) {
-      ctx.fillText(line, textX, y);
-      y += 36;
+    for (const line of prompts) {
+      if (y + 34 > bottom) newPage();
+      const g = pen();
+      g.fillStyle = "#122033";
+      g.font = `600 26px ${face}`;
+      g.textAlign = rtl ? "right" : "left";
+      g.fillText(line, rtl ? right : left, y + 26);
+      y += 34;
     }
-    const picture = pictures.get(question.id);
     if (picture) {
-      const maxW = 520;
-      const scale = Math.min(1, maxW / picture.width, 280 / picture.height);
-      const w = Math.round(picture.width * scale);
-      const h = Math.round(picture.height * scale);
-      ensure(h + 16);
-      ctx.drawImage(picture, rtl ? right - w : left + 36, y, w, h);
-      y += h + 16;
+      if (y + picture.h + 12 > bottom) newPage();
+      pen().drawImage(picture.picture, rtl ? right - picture.w : left, y, picture.w, picture.h);
+      y += picture.h + 12;
     }
-    ctx.font = `400 24px ${face}`;
-    const optionLines = question.options.map((option) => wrap(ctx, plainMath(`${option.key})  ${option.text}`), rtl ? inner - 8 : inner / 2 - 16));
-    const short = !rtl && optionLines.every((lines) => lines.length === 1);
-    if (short) {
-      for (let i = 0; i < question.options.length; i += 2) {
-        ensure(36);
-        ctx.textAlign = "left";
-        ctx.fillText(optionLines[i][0], left + 28, y);
-        if (optionLines[i + 1]) ctx.fillText(optionLines[i + 1][0], left + inner / 2 + 8, y);
-        y += 36;
-      }
-    } else {
-      for (const lines of optionLines) {
-        ensure(lines.length * 34 + 6);
-        for (const line of lines) {
-          ctx.textAlign = rtl ? "right" : "left";
-          ctx.fillText(line, rtl ? right : left + 28, y);
-          y += 34;
+    for (const row of options) {
+      if (row.kind === "pair") {
+        if (y + 32 > bottom) newPage();
+        const g = pen();
+        g.font = `400 24px ${face}`;
+        g.fillStyle = "#122033";
+        g.textAlign = "left";
+        g.fillText(row.lines[0][0], left, y + 24);
+        if (row.lines[1]) g.fillText(row.lines[1][0], left + colW + colGap, y + 24);
+        y += 32;
+      } else {
+        for (const line of row.lines[0]) {
+          if (y + 32 > bottom) newPage();
+          const g = pen();
+          g.font = `400 24px ${face}`;
+          g.fillStyle = "#122033";
+          g.textAlign = rtl ? "right" : "left";
+          g.fillText(line, rtl ? right : left, y + 24);
+          y += 32;
         }
       }
     }
-    y += 18;
+    y += 12;
   }
   footer();
   return pages;
