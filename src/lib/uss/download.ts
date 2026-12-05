@@ -516,7 +516,7 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
     const rows: { kind: "pair" | "stack" | "rtl-pair" | "rtl"; lines: string[][]; cells: { mark: string; markW: number; line: string }[] }[] = [];
     const cellOf = (option: { key: string; text: string }, width: number) => {
       g.direction = "ltr";
-      const mark = `${option.key})`;
+      const mark = `(${option.key}`;
       const markW = g.measureText(mark).width + 14;
       g.direction = "rtl";
       return { mark, markW, lines: wrap(g, plainMath(option.text), width - markW) };
@@ -570,24 +570,21 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
     const prompts = promptLines(question);
     const options = optionPlan(question);
     const picture = pictureSize(question.id);
-    const block = (showSubject ? 44 : 0) + prompts.lines.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
+    const block = (showSubject ? 30 : 0) + prompts.lines.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
     if (y + block > bottom && y > 180) newPage();
     if (showSubject) {
-      if (y + 44 > bottom) newPage();
+      if (y + 30 > bottom) newPage();
       subject = question.subject;
       const head = pen();
-      head.direction = "ltr";
-      head.fillStyle = "#e8eef6";
-      head.fillRect(left, y, inner, 36);
-      head.fillStyle = "#0e2a4a";
       const rtlHead = question.rtl;
       head.direction = rtlHead ? "rtl" : "ltr";
       head.textAlign = rtlHead ? "right" : "left";
+      head.fillStyle = "#0e2a4a";
       head.font = `700 22px ${rtlHead ? rtlFace : face}`;
       const heading = !rtlHead && /^[\u0000-\u007f\s&.,'-]+$/.test(question.subject) ? question.subject.toUpperCase() : question.subject;
-      head.fillText(heading, rtlHead ? right - 12 : left + 12, y + 25);
+      head.fillText(heading, rtlHead ? right : left, y + 22);
       head.direction = "ltr";
-      y += 44;
+      y += 30;
     }
     const rtl = question.rtl;
     prompts.lines.forEach((line, index) => {
