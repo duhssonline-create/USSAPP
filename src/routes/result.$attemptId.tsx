@@ -96,7 +96,7 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                 <Badge>{q.selected ? `Your answer ${q.selected}` : "Unanswered"}</Badge>
               )}
             </div>
-            <p dir={q.rtl ? "rtl" : "ltr"} className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "font-ar text-start" : "font-ml"}`}><MathText text={q.prompt} /></p>
+            <p dir={q.rtl ? "rtl" : "ltr"} className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "font-ar text-left" : "font-ml"}`}><MathText text={q.prompt} /></p>
             {q.hasImage ? <Figure questionId={q.id} /> : null}
             <ul className="mt-3 space-y-1 text-sm">
               {q.options.map((option) => {

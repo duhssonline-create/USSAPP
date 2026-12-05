@@ -243,7 +243,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
           <div
             lang={question.rtl ? "ar" : medium}
             dir={question.rtl ? "rtl" : "ltr"}
-            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-start" : medium === "ml" ? "font-ml" : ""}`}
+            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-left" : medium === "ml" ? "font-ml" : ""}`}
           >
             <MathText text={question.prompt || "This question has no text yet."} />
           </div>
@@ -261,12 +261,12 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                       ? `flex min-h-14 w-full items-start gap-3 rounded-md border border-navy bg-sky px-3 py-3`
                       : `flex min-h-14 w-full items-start gap-3 rounded-md border border-line bg-card px-3 py-3 hover:border-sky-2`
                   }
-                  dir={question.rtl ? "rtl" : "ltr"}
+                  dir="ltr"
                 >
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                     {option.key}
                   </span>
-                  <span lang={question.rtl ? "ar" : medium} className={`min-w-0 flex-1 pt-1 text-start text-base whitespace-pre-line ${question.rtl ? "font-ar" : medium === "ml" ? "font-ml" : ""}`}>
+                  <span lang={question.rtl ? "ar" : medium} dir={question.rtl ? "rtl" : "ltr"} className={`min-w-0 flex-1 pt-1 text-left text-base whitespace-pre-line ${question.rtl ? "font-ar" : medium === "ml" ? "font-ml" : ""}`}>
                     <MathText text={option.text} />
                   </span>
                 </button>
