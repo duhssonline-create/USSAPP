@@ -475,34 +475,85 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
 
   function promptLines(question: WrittenPaper["questions"][number]) {
     const g = pen();
+    if (!question.rtl) {
+      g.direction = "ltr";
+      g.font = `600 26px ${face}`;
+      return { rtl: false, mark: "", markW: 0, lines: wrap(g, plainMath(`${question.number}.  ${question.prompt || "Question"}`), inner) };
+    }
     g.direction = "ltr";
-    g.font = `600 26px ${question.rtl ? rtlFace : face}`;
-    return wrap(g, plainMath(`${question.number}.  ${question.prompt || "Question"}`), inner);
+    g.font = `600 26px ${rtlFace}`;
+    const mark = `${question.number}.`;
+    const markW = g.measureText(mark).width + 16;
+    g.direction = "rtl";
+    g.font = `600 26px ${rtlFace}`;
+    const lines = wrap(g, plainMath(question.prompt || "Question"), inner - markW);
+    g.direction = "ltr";
+    return { rtl: true, mark, markW, lines };
   }
 
   function optionPlan(question: WrittenPaper["questions"][number]) {
     const g = pen();
-    g.direction = "ltr";
-    g.font = `400 24px ${question.rtl ? rtlFace : face}`;
-    const rows: { kind: "pair" | "stack"; lines: string[][] }[] = [];
+    if (!question.rtl) {
+      g.direction = "ltr";
+      g.font = `400 24px ${face}`;
+      const rows: { kind: "pair" | "stack" | "rtl-pair" | "rtl"; lines: string[][]; cells: { mark: string; markW: number; line: string }[] }[] = [];
+      for (let i = 0; i < question.options.length; i += 2) {
+        const first = wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), colW);
+        const second = question.options[i + 1]
+          ? wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), colW)
+          : null;
+        if (first.length === 1 && (!second || second.length === 1)) rows.push({ kind: "pair", lines: second ? [first, second] : [first], cells: [] });
+        else {
+          rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), inner)], cells: [] });
+          if (question.options[i + 1]) {
+            rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), inner)], cells: [] });
+          }
+        }
+      }
+      return rows;
+    }
+    g.font = `400 24px ${rtlFace}`;
+    const rows: { kind: "pair" | "stack" | "rtl-pair" | "rtl"; lines: string[][]; cells: { mark: string; markW: number; line: string }[] }[] = [];
+    const cellOf = (option: { key: string; text: string }, width: number) => {
+      g.direction = "ltr";
+      const mark = `${option.key})`;
+      const markW = g.measureText(mark).width + 14;
+      g.direction = "rtl";
+      return { mark, markW, lines: wrap(g, plainMath(option.text), width - markW) };
+    };
     for (let i = 0; i < question.options.length; i += 2) {
-      const first = wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), colW);
-      const second = question.options[i + 1]
-        ? wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), colW)
-        : null;
-      if (first.length === 1 && (!second || second.length === 1)) rows.push({ kind: "pair", lines: second ? [first, second] : [first] });
-      else {
-        rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${question.options[i].key})  ${question.options[i].text}`), inner)] });
+      const first = cellOf(question.options[i], colW);
+      const second = question.options[i + 1] ? cellOf(question.options[i + 1], colW) : null;
+      if (first.lines.length === 1 && (!second || second.lines.length === 1)) {
+        rows.push({
+          kind: "rtl-pair",
+          lines: [],
+          cells: second
+            ? [
+                { mark: first.mark, markW: first.markW, line: first.lines[0] },
+                { mark: second.mark, markW: second.markW, line: second.lines[0] },
+              ]
+            : [{ mark: first.mark, markW: first.markW, line: first.lines[0] }],
+        });
+      } else {
+        const wide = (option: { key: string; text: string }) => cellOf(option, inner);
+        const a = wide(question.options[i]);
+        rows.push({ kind: "rtl", lines: [a.lines], cells: [{ mark: a.mark, markW: a.markW, line: "" }] });
         if (question.options[i + 1]) {
-          rows.push({ kind: "stack", lines: [wrap(g, plainMath(`${question.options[i + 1].key})  ${question.options[i + 1].text}`), inner)] });
+          const b = wide(question.options[i + 1]);
+          rows.push({ kind: "rtl", lines: [b.lines], cells: [{ mark: b.mark, markW: b.markW, line: "" }] });
         }
       }
     }
+    g.direction = "ltr";
     return rows;
   }
 
-  function optionHeight(rows: { kind: "pair" | "stack"; lines: string[][] }[]) {
-    return rows.reduce((sum, row) => sum + (row.kind === "pair" ? 32 : row.lines[0].length * 32), 0);
+  function optionHeight(rows: { kind: string; lines: string[][] }[]) {
+    return rows.reduce((sum, row) => {
+      if (row.kind === "pair" || row.kind === "rtl-pair") return sum + 32;
+      return sum + row.lines[0].length * 32;
+    }, 0);
   }
 
   function pictureSize(id: string) {
@@ -519,7 +570,7 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
     const prompts = promptLines(question);
     const options = optionPlan(question);
     const picture = pictureSize(question.id);
-    const block = (showSubject ? 44 : 0) + prompts.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
+    const block = (showSubject ? 44 : 0) + prompts.lines.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
     if (y + block > bottom && y > 180) newPage();
     if (showSubject) {
       if (y + 44 > bottom) newPage();
@@ -530,24 +581,37 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
       head.fillRect(left, y, inner, 36);
       head.fillStyle = "#0e2a4a";
       const rtlHead = question.rtl;
-      head.direction = "ltr";
-      head.textAlign = "left";
+      head.direction = rtlHead ? "rtl" : "ltr";
+      head.textAlign = rtlHead ? "right" : "left";
       head.font = `700 22px ${rtlHead ? rtlFace : face}`;
       const heading = !rtlHead && /^[\u0000-\u007f\s&.,'-]+$/.test(question.subject) ? question.subject.toUpperCase() : question.subject;
-      head.fillText(heading, left + 12, y + 25);
+      head.fillText(heading, rtlHead ? right - 12 : left + 12, y + 25);
+      head.direction = "ltr";
       y += 44;
     }
     const rtl = question.rtl;
-    for (const line of prompts) {
+    prompts.lines.forEach((line, index) => {
       if (y + 34 > bottom) newPage();
       const g = pen();
-      g.direction = "ltr";
       g.fillStyle = "#122033";
       g.font = `600 26px ${rtl ? rtlFace : face}`;
-      g.textAlign = "left";
-      g.fillText(line, left, y + 26);
+      if (rtl) {
+        if (index === 0) {
+          g.direction = "ltr";
+          g.textAlign = "right";
+          g.fillText(prompts.mark, right, y + 26);
+        }
+        g.direction = "rtl";
+        g.textAlign = "right";
+        g.fillText(line, right - prompts.markW, y + 26);
+        g.direction = "ltr";
+      } else {
+        g.direction = "ltr";
+        g.textAlign = "left";
+        g.fillText(line, left, y + 26);
+      }
       y += 34;
-    }
+    });
     if (picture) {
       if (y + picture.h + 12 > bottom) newPage();
       pen().drawImage(picture.picture, rtl ? right - picture.w : left, y, picture.w, picture.h);
@@ -558,18 +622,53 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
         if (y + 32 > bottom) newPage();
         const g = pen();
         g.direction = "ltr";
-        g.font = `400 24px ${rtl ? rtlFace : face}`;
+        g.font = `400 24px ${face}`;
         g.fillStyle = "#122033";
         g.textAlign = "left";
         g.fillText(row.lines[0][0], left, y + 24);
         if (row.lines[1]) g.fillText(row.lines[1][0], left + colW + colGap, y + 24);
         y += 32;
+      } else if (row.kind === "rtl-pair") {
+        if (y + 32 > bottom) newPage();
+        const g = pen();
+        g.font = `400 24px ${rtlFace}`;
+        g.fillStyle = "#122033";
+        const edges = [right, left + colW];
+        row.cells.forEach((cell, index) => {
+          const edge = edges[index];
+          g.direction = "ltr";
+          g.textAlign = "right";
+          g.fillText(cell.mark, edge, y + 24);
+          g.direction = "rtl";
+          g.textAlign = "right";
+          g.fillText(cell.line, edge - cell.markW, y + 24);
+        });
+        g.direction = "ltr";
+        y += 32;
+      } else if (row.kind === "rtl") {
+        const cell = row.cells[0];
+        row.lines[0].forEach((line, index) => {
+          if (y + 32 > bottom) newPage();
+          const g = pen();
+          g.font = `400 24px ${rtlFace}`;
+          g.fillStyle = "#122033";
+          if (index === 0) {
+            g.direction = "ltr";
+            g.textAlign = "right";
+            g.fillText(cell.mark, right, y + 24);
+          }
+          g.direction = "rtl";
+          g.textAlign = "right";
+          g.fillText(line, right - cell.markW, y + 24);
+          g.direction = "ltr";
+          y += 32;
+        });
       } else {
         for (const line of row.lines[0]) {
           if (y + 32 > bottom) newPage();
           const g = pen();
           g.direction = "ltr";
-          g.font = `400 24px ${rtl ? rtlFace : face}`;
+          g.font = `400 24px ${face}`;
           g.fillStyle = "#122033";
           g.textAlign = "left";
           g.fillText(line, left, y + 24);
