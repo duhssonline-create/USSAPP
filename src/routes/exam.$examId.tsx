@@ -236,13 +236,14 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
           </div>
         </section>
       ) : (
-        <article className="rounded-lg border border-line bg-card p-4 sm:p-6" dir={question.rtl ? "rtl" : "ltr"}>
-          <p className="text-sm font-semibold text-muted">
+        <article className="rounded-lg border border-line bg-card p-4 sm:p-6">
+          <p className="text-sm font-semibold text-muted" dir="ltr">
             Question {question.number} of {paper.questions.length}
           </p>
           <div
             lang={question.rtl ? "ar" : medium}
-            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}
+            dir={question.rtl ? "rtl" : "ltr"}
+            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-start" : medium === "ml" ? "font-ml" : ""}`}
           >
             <MathText text={question.prompt || "This question has no text yet."} />
           </div>
@@ -257,14 +258,15 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                   onClick={() => void choose(question.id, option.key)}
                   className={
                     selected
-                      ? `flex min-h-14 w-full items-start gap-3 rounded-md border border-navy bg-sky px-3 py-3 ${question.rtl ? "text-right" : "text-left"}`
-                      : `flex min-h-14 w-full items-start gap-3 rounded-md border border-line bg-card px-3 py-3 hover:border-sky-2 ${question.rtl ? "text-right" : "text-left"}`
+                      ? `flex min-h-14 w-full items-start gap-3 rounded-md border border-navy bg-sky px-3 py-3`
+                      : `flex min-h-14 w-full items-start gap-3 rounded-md border border-line bg-card px-3 py-3 hover:border-sky-2`
                   }
+                  dir={question.rtl ? "rtl" : "ltr"}
                 >
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                     {option.key}
                   </span>
-                  <span lang={question.rtl ? "ar" : medium} className={`pt-1 text-base whitespace-pre-line ${question.rtl ? "text-right" : medium === "ml" ? "font-ml" : ""}`}>
+                  <span lang={question.rtl ? "ar" : medium} className={`min-w-0 flex-1 pt-1 text-start text-base whitespace-pre-line ${question.rtl ? "font-ar" : medium === "ml" ? "font-ml" : ""}`}>
                     <MathText text={option.text} />
                   </span>
                 </button>

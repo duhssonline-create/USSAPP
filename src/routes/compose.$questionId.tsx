@@ -399,7 +399,7 @@ function LanguagePane({
   onExplanation: (value: string) => void;
 }) {
   const dir = rtl ? "rtl" : "ltr";
-  const script = rtl ? "text-right" : medium === "ml" ? "font-ml" : "";
+  const script = rtl ? "font-ar text-start" : medium === "ml" ? "font-ml" : "";
   return (
     <section className="space-y-3 rounded-lg border border-line bg-card p-4" dir={dir}>
       <h2 className={`text-lg font-semibold text-navy ${medium === "ml" && !rtl ? "font-ml" : ""}`}>{title}</h2>

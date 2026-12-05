@@ -81,9 +81,9 @@ function Checker({ subjects }: { subjects: SubjectRef[] }) {
         {rows?.map((row, index) => {
           const prompt = view === "ml" ? row.promptMl || row.promptEn : row.promptEn || row.promptMl;
           return (
-            <li key={row.id} className="rounded-lg border border-line bg-card p-4" dir={row.rtl ? "rtl" : "ltr"}>
+            <li key={row.id} className="rounded-lg border border-line bg-card p-4">
               <p className="text-xs font-semibold text-sky-2">{row.id}</p>
-              <div className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${row.rtl ? "text-right" : view === "ml" ? "font-ml" : ""}`}>
+              <div dir={row.rtl ? "rtl" : "ltr"} className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${row.rtl ? "font-ar text-start" : view === "ml" ? "font-ml" : ""}`}>
                 <MathText text={`${index + 1}. ${prompt || "No text yet."}`} />
               </div>
               <ul className="mt-3 space-y-2">
@@ -94,11 +94,12 @@ function Checker({ subjects }: { subjects: SubjectRef[] }) {
                     <li
                       key={option.key}
                       className={`flex items-start gap-3 rounded-md border px-3 py-2 ${correct ? "border-navy bg-sky" : "border-line"}`}
+                      dir={row.rtl ? "rtl" : "ltr"}
                     >
                       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                         {option.key}
                       </span>
-                      <span className={`pt-1 whitespace-pre-line ${view === "ml" ? "font-ml" : ""}`}>
+                      <span className={`min-w-0 flex-1 pt-1 text-start whitespace-pre-line ${row.rtl ? "font-ar" : view === "ml" ? "font-ml" : ""}`}>
                         <MathText text={text} />
                         {correct ? " · correct" : ""}
                       </span>

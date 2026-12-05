@@ -3,6 +3,7 @@
 @theme {
   --font-sans: "Source Sans 3", "Noto Sans Malayalam", ui-sans-serif, system-ui, sans-serif;
   --font-ml: "Noto Sans Malayalam", "Source Sans 3", ui-sans-serif, sans-serif;
+  --font-ar: "Noto Naskh Arabic", "Noto Sans Malayalam", ui-sans-serif, sans-serif;
   --color-paper: #f3f6fa;
   --color-ink: #122033;
   --color-muted: #5c6d82;
@@ -49,6 +50,10 @@
   .font-ml {
     font-family: var(--font-ml);
     line-height: 1.65;
+  }
+  .font-ar {
+    font-family: var(--font-ar);
+    line-height: 1.8;
   }
 }
 

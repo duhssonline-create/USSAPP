@@ -80,11 +80,11 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
           </button>
         </div>
       </div>
-      <article className="rounded-lg border border-line bg-card p-4 sm:p-6" dir={question.rtl ? "rtl" : "ltr"}>
-        <p className="text-sm font-semibold text-muted">
+      <article className="rounded-lg border border-line bg-card p-4 sm:p-6">
+        <p className="text-sm font-semibold text-muted" dir="ltr">
           Question {question.number} of {paper.questions.length}
         </p>
-        <div className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "text-right" : view === "ml" ? "font-ml" : ""}`}>
+        <div dir={question.rtl ? "rtl" : "ltr"} className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-start" : view === "ml" ? "font-ml" : ""}`}>
           <MathText text={question.prompt || "This question has no text yet."} />
         </div>
         {question.hasImage ? <Figure questionId={question.id} /> : null}
@@ -98,14 +98,15 @@ function Checker({ examId, role, medium }: { examId: number; role: "ADMIN" | "TE
                 key={option.key}
                 type="button"
                 onClick={() => setAnswers((prev) => ({ ...prev, [question.id]: option.key }))}
-                className={`flex min-h-14 w-full items-start gap-3 rounded-md border px-3 py-3 text-left ${
+                className={`flex min-h-14 w-full items-start gap-3 rounded-md border px-3 py-3 ${
                   correct ? "border-good bg-sky" : wrong ? "border-bad bg-card" : selected ? "border-navy bg-sky" : "border-line bg-card"
                 }`}
+                dir={question.rtl ? "rtl" : "ltr"}
               >
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                   {option.key}
                 </span>
-                <span className={`pt-1 text-base whitespace-pre-line ${question.rtl ? "text-right" : view === "ml" ? "font-ml" : ""}`}><MathText text={option.text} /></span>
+                <span className={`min-w-0 flex-1 pt-1 text-start text-base whitespace-pre-line ${question.rtl ? "font-ar" : view === "ml" ? "font-ml" : ""}`}><MathText text={option.text} /></span>
               </button>
             );
           })}

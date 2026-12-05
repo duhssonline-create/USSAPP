@@ -83,8 +83,8 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           <p className="text-sm text-muted">Correct answers stay hidden until the administrator allows them.</p>
         ) : null}
         {result.questions.map((q) => (
-          <article key={q.id} className="rounded-lg border border-line bg-card p-4" dir={q.rtl ? "rtl" : "ltr"}>
-            <div className="flex items-center justify-between gap-2">
+          <article key={q.id} className="rounded-lg border border-line bg-card p-4">
+            <div className="flex items-center justify-between gap-2" dir="ltr">
               <p className="text-sm font-semibold text-muted">Question {q.number}</p>
               {q.counted === false ? (
                 <Badge>Not counted</Badge>
@@ -96,7 +96,7 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                 <Badge>{q.selected ? `Your answer ${q.selected}` : "Unanswered"}</Badge>
               )}
             </div>
-            <p className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "text-right" : "font-ml"}`}><MathText text={q.prompt} /></p>
+            <p dir={q.rtl ? "rtl" : "ltr"} className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${q.rtl ? "font-ar text-start" : "font-ml"}`}><MathText text={q.prompt} /></p>
             {q.hasImage ? <Figure questionId={q.id} /> : null}
             <ul className="mt-3 space-y-1 text-sm">
               {q.options.map((option) => {
@@ -112,9 +112,10 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
                           ? "rounded-md bg-sky px-3 py-2 text-navy"
                           : "px-3 py-2 text-ink"
                     }
+                    dir={q.rtl ? "rtl" : "ltr"}
                   >
                     <span className="font-semibold">{option.key}. </span>
-                    <span className="whitespace-pre-line"><MathText text={option.text} /></span>
+                    <span className={`whitespace-pre-line ${q.rtl ? "font-ar" : ""}`}><MathText text={option.text} /></span>
                     {yours ? " · your answer" : ""}
                     {key ? " · correct" : ""}
                   </li>
