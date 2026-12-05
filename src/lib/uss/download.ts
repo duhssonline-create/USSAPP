@@ -1,5 +1,5 @@
 import { formatDay } from "@/lib/uss/school";
-import type { AttemptResult } from "@/lib/uss/types";
+import type { AttemptResult, WrittenPaper } from "@/lib/uss/types";
 
 async function readyFont() {
   await document.fonts.load('700 72px "Noto Sans Malayalam"');
@@ -316,4 +316,205 @@ export async function downloadAnswerPdf(result: AttemptResult) {
   }
   const pdf = pdfFromJpegs(images);
   downloadBlob(new Blob([pdf], { type: "application/pdf" }), `uss-answers-${filePart(result.studentName)}.pdf`);
+}
+
+function plainMath(text: string) {
+  return text
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\^\{([^{}]+)\}/g, "^$1")
+    .replace(/\$/g, "");
+}
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not draw a picture."));
+    img.src = src;
+  });
+}
+
+export async function downloadWrittenPaper(paper: WrittenPaper) {
+  await readyFont();
+  const pictures = new Map<string, HTMLImageElement>();
+  for (const question of paper.questions) {
+    if (!question.image) continue;
+    try {
+      pictures.set(question.id, await loadImage(question.image));
+    } catch {
+      pictures.delete(question.id);
+    }
+  }
+  const pages = drawWritten(paper, pictures);
+  const images = [];
+  for (const page of pages) images.push({ data: await jpegOf(page), w: page.width, h: page.height });
+  const pdf = pdfFromJpegs(images);
+  const medium = paper.medium === "ml" ? "malayalam" : "english";
+  downloadBlob(new Blob([pdf], { type: "application/pdf" }), `uss-paper-${medium}-${paper.examDate}.pdf`);
+}
+
+function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement>) {
+  const width = 1240;
+  const height = 1754;
+  const left = 72;
+  const right = width - 72;
+  const inner = right - left;
+  const ml = paper.medium === "ml";
+  const face = '"Noto Sans Malayalam", "Source Sans 3", sans-serif';
+  const pages: HTMLCanvasElement[] = [];
+  let canvas = document.createElement("canvas");
+  let ctx = canvas.getContext("2d");
+  let y = 0;
+  let pageNo = 0;
+
+  function fresh(first: boolean) {
+    canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const next = canvas.getContext("2d");
+    if (!next) throw new Error("Could not make the question paper.");
+    ctx = next;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = "#0e2a4a";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 36, width - 72, height - 72);
+    pageNo += 1;
+    pages.push(canvas);
+    y = first ? drawCover() : drawRunning();
+  }
+
+  function drawCover() {
+    if (!ctx) return 160;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0e2a4a";
+    ctx.font = `700 40px ${face}`;
+    ctx.fillText(paper.schoolName, width / 2, 100);
+    ctx.font = `600 26px ${face}`;
+    ctx.fillText("USS SCHOLARSHIP  ·  CLASS 7", width / 2, 146);
+    ctx.font = `700 32px ${face}`;
+    ctx.fillText(paper.title, width / 2, 196);
+    ctx.font = `400 24px ${face}`;
+    ctx.fillStyle = "#122033";
+    ctx.fillText(formatDay(paper.examDate), width / 2, 236);
+    ctx.fillText(ml ? "മലയാളം മീഡിയം" : "English medium", width / 2, 272);
+    ctx.beginPath();
+    ctx.moveTo(left, 296);
+    ctx.lineTo(right, 296);
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.font = `600 24px ${face}`;
+    const time = ml ? `സമയം: ${paper.durationMinutes} മിനിറ്റ്` : `Time: ${paper.durationMinutes} minutes`;
+    const marks = ml ? `ആകെ മാർക്ക്: ${trimMark(paper.maxMarks)}` : `Maximum marks: ${trimMark(paper.maxMarks)}`;
+    ctx.fillText(time, left, 340);
+    ctx.textAlign = "right";
+    ctx.fillText(marks, right, 340);
+    ctx.textAlign = "left";
+    ctx.font = `400 24px ${face}`;
+    ctx.fillText(ml ? "പേര്: ______________________________" : "Name: ______________________________", left, 392);
+    ctx.fillText(ml ? "ക്ലാസ് & ഡിവിഷൻ: __________" : "Class & division: __________", left + 620, 392);
+    const note = ml
+      ? "എല്ലാ ചോദ്യങ്ങൾക്കും ഉത്തരമെഴുതുക. ഓരോ ചോദ്യത്തിനും ഒരു മാർക്ക്. ശരിയായ ഉത്തരത്തിന്റെ അക്ഷരം എഴുതുക."
+      : "Answer every question. Each question carries one mark. Write the letter of the correct option.";
+    ctx.font = `400 22px ${face}`;
+    const lines = wrap(ctx, note, inner);
+    let noteY = 440;
+    for (const line of lines) {
+      ctx.fillText(line, left, noteY);
+      noteY += 32;
+    }
+    return noteY + 16;
+  }
+
+  function drawRunning() {
+    if (!ctx) return 120;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0e2a4a";
+    ctx.font = `700 22px ${face}`;
+    ctx.fillText(paper.schoolName, left, 78);
+    ctx.textAlign = "right";
+    ctx.font = `400 22px ${face}`;
+    ctx.fillText(paper.title, right, 78);
+    ctx.beginPath();
+    ctx.moveTo(left, 96);
+    ctx.lineTo(right, 96);
+    ctx.stroke();
+    return 130;
+  }
+
+  function footer() {
+    if (!ctx) return;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#5c6d82";
+    ctx.font = `400 20px ${face}`;
+    ctx.fillText(String(pageNo), width / 2, height - 58);
+  }
+
+  function ensure(need: number) {
+    if (y + need > height - 88) {
+      footer();
+      fresh(false);
+    }
+  }
+
+  fresh(true);
+  let subject = "";
+  for (const question of paper.questions) {
+    if (question.subject !== subject) {
+      subject = question.subject;
+      ensure(56);
+      ctx.fillStyle = "#e8eef6";
+      ctx.fillRect(left, y, inner, 40);
+      ctx.fillStyle = "#0e2a4a";
+      ctx.textAlign = "left";
+      ctx.font = `700 22px ${face}`;
+      ctx.fillText(subject.toUpperCase(), left + 12, y + 27);
+      y += 56;
+    }
+    const rtl = question.rtl;
+    ctx.textAlign = rtl ? "right" : "left";
+    ctx.fillStyle = "#122033";
+    ctx.font = `600 26px ${face}`;
+    const prompt = wrap(ctx, plainMath(`${question.number}.  ${question.prompt || "Question"}`), inner - 8);
+    ensure(prompt.length * 36 + 24);
+    const textX = rtl ? right : left;
+    for (const line of prompt) {
+      ctx.fillText(line, textX, y);
+      y += 36;
+    }
+    const picture = pictures.get(question.id);
+    if (picture) {
+      const maxW = 520;
+      const scale = Math.min(1, maxW / picture.width, 280 / picture.height);
+      const w = Math.round(picture.width * scale);
+      const h = Math.round(picture.height * scale);
+      ensure(h + 16);
+      ctx.drawImage(picture, rtl ? right - w : left + 36, y, w, h);
+      y += h + 16;
+    }
+    ctx.font = `400 24px ${face}`;
+    const optionLines = question.options.map((option) => wrap(ctx, plainMath(`${option.key})  ${option.text}`), rtl ? inner - 8 : inner / 2 - 16));
+    const short = !rtl && optionLines.every((lines) => lines.length === 1);
+    if (short) {
+      for (let i = 0; i < question.options.length; i += 2) {
+        ensure(36);
+        ctx.textAlign = "left";
+        ctx.fillText(optionLines[i][0], left + 28, y);
+        if (optionLines[i + 1]) ctx.fillText(optionLines[i + 1][0], left + inner / 2 + 8, y);
+        y += 36;
+      }
+    } else {
+      for (const lines of optionLines) {
+        ensure(lines.length * 34 + 6);
+        for (const line of lines) {
+          ctx.textAlign = rtl ? "right" : "left";
+          ctx.fillText(line, rtl ? right : left + 28, y);
+          y += 34;
+        }
+      }
+    }
+    y += 18;
+  }
+  footer();
+  return pages;
 }

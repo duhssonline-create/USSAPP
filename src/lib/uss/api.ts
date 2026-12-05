@@ -32,6 +32,7 @@ import type {
   QuestionListItem,
   QuestionStatus,
   PreviewPaper,
+  WrittenPaper,
   ReportBundle,
   RevealMode,
   Role,
@@ -1661,6 +1662,88 @@ export const previewExam = createServerFn({ method: "POST" })
         rtl: isRtlSubject(q.subject_code, q.subject_name),
         hasImage: Boolean(q.has_image),
         correctOption: q.correct_option,
+        options: optionRows
+          .filter((o) => o.question_id === q.id)
+          .slice(0, q.option_count)
+          .map((o) => ({
+            key: o.option_key,
+            text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
+          })),
+      })),
+    };
+  });
+
+export const getWrittenPaper = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { examId: number; medium?: Medium }) => {
+    const examId = Number(input?.examId);
+    if (!Number.isInteger(examId)) throw new Error("Missing examination.");
+    const medium: Medium = input?.medium === "ml" ? "ml" : "en";
+    return { examId, medium };
+  })
+  .handler(async ({ context, data }): Promise<WrittenPaper> => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    const settings = await readSettings(sql);
+    const exam = await sql<{
+      title: string;
+      exam_date: string;
+      class_name: string;
+      duration_minutes: number;
+      status: ExamStatus;
+    }>`
+      select title, exam_date::text as exam_date, class_name, duration_minutes, status
+      from daily_exams where id = ${data.examId}
+    `;
+    if (!exam[0]) throw new Error("Examination not found.");
+    if (exam[0].status !== "published") throw new Error("Publish the paper before downloading it.");
+    const locale = data.medium === "ml" ? "ml" : "en";
+    const questions = await sql<{
+      id: string;
+      prompt: string;
+      fallback: string;
+      option_count: number;
+      subject_code: string;
+      name_en: string;
+      name_ml: string;
+      image: string | null;
+    }>`
+      select q.id,
+             coalesce(tr.prompt, '') as prompt,
+             coalesce(fb.prompt, '') as fallback,
+             q.option_count,
+             s.code as subject_code, s.name_en, s.name_ml,
+             i.data as image
+      from daily_exam_questions deq
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      left join question_translations tr on tr.question_id = q.id and tr.locale = ${locale}
+      left join question_translations fb on fb.question_id = q.id and fb.locale <> ${locale}
+      left join question_images i on i.question_id = q.id
+      where deq.exam_id = ${data.examId}
+      order by s.sort_order, deq.sort_order, q.id
+    `;
+    const optionRows = await sql<{ question_id: string; option_key: OptionKey; text_ml: string; text_en: string }>`
+      select question_id, option_key, text_ml, text_en
+      from question_options
+      where question_id in (select question_id from daily_exam_questions where exam_id = ${data.examId})
+      order by option_key
+    `;
+    return {
+      schoolName: settings.schoolName,
+      title: exam[0].title,
+      examDate: asDay(exam[0].exam_date) ?? "",
+      className: exam[0].class_name || "7",
+      durationMinutes: exam[0].duration_minutes,
+      maxMarks: questions.length * settings.marksPerCorrect,
+      medium: data.medium,
+      questions: questions.map((q, index) => ({
+        id: q.id,
+        number: index + 1,
+        subject: (data.medium === "ml" ? q.name_ml || q.name_en : q.name_en || q.name_ml).trim(),
+        prompt: (q.prompt || q.fallback).trim(),
+        rtl: isRtlSubject(q.subject_code, q.name_en),
+        image: q.image,
         options: optionRows
           .filter((o) => o.question_id === q.id)
           .slice(0, q.option_count)

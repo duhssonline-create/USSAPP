@@ -162,6 +162,25 @@ export type PreviewPaper = {
   questions: PreviewQuestion[];
 };
 
+export type WrittenPaper = {
+  schoolName: string;
+  title: string;
+  examDate: string;
+  className: string;
+  durationMinutes: number;
+  maxMarks: number;
+  medium: Medium;
+  questions: {
+    id: string;
+    number: number;
+    subject: string;
+    prompt: string;
+    rtl: boolean;
+    image: string | null;
+    options: { key: string; text: string }[];
+  }[];
+};
+
 export type ExamInput = {
   id?: number;
   examDate: string;

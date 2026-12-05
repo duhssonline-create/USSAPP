@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Badge, Button, EmptyNote, PageIntro } from "@/components/ui";
-import { deleteExam, listExams, publishExam } from "@/lib/uss/api";
+import { deleteExam, getWrittenPaper, listExams, publishExam } from "@/lib/uss/api";
+import { downloadWrittenPaper } from "@/lib/uss/download";
 import { formatDay, formatWhen } from "@/lib/uss/school";
-import type { ExamSummary } from "@/lib/uss/types";
+import type { ExamSummary, Medium } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/schedule")({ component: ScheduleGate });
 
@@ -51,6 +52,15 @@ function Schedule() {
       .finally(() => setBusyId(null));
   }
 
+  function paper(id: number, medium: Medium) {
+    setBusyId(id);
+    setError(null);
+    getWrittenPaper({ data: { examId: id, medium } })
+      .then((sheet) => downloadWrittenPaper(sheet))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not make the question paper."))
+      .finally(() => setBusyId(null));
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -88,6 +98,16 @@ function Schedule() {
                   <Link to="/preview/$examId" params={{ examId: String(row.id) }} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold text-navy">
                     Check
                   </Link>
+                ) : null}
+                {row.status === "published" ? (
+                  <>
+                    <Button variant="secondary" className="px-3" disabled={busyId === row.id} onClick={() => paper(row.id, "ml")}>
+                      Malayalam PDF
+                    </Button>
+                    <Button variant="secondary" className="px-3" disabled={busyId === row.id} onClick={() => paper(row.id, "en")}>
+                      English PDF
+                    </Button>
+                  </>
                 ) : null}
                 {row.status !== "published" ? (
                   <Button className="px-3" disabled={busyId === row.id} onClick={() => publish(row.id)}>
