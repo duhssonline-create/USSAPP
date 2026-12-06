@@ -18,12 +18,15 @@ import installPageTemplate from "../../scripts/install-page.html?raw";
 import { grokOgIdentity } from "virtual:grok-og-identity";
 import {
   acceptsHtml,
+  appNameFromHost,
   createHeadInjector,
   isDocumentPath,
   isInstallQuery,
   renderInstallPageHtml,
   renderWebManifest,
 } from "../../scripts/grok-pwa-shared.mjs";
+
+const APP_NAME = "USSDUHSS";
 
 interface GrokPwaEvent {
   url: URL;
@@ -71,7 +74,10 @@ export default async function grokPwaMiddleware(
   const urlWithQuery = path + event.url.search;
 
   if (path === "/__grok/manifest.webmanifest" || path === "/__grok/manifest.json") {
-    return new Response(renderWebManifest(requestHost(event)), {
+    const body = JSON.parse(renderWebManifest(requestHost(event))) as { name: string; short_name: string };
+    body.name = APP_NAME;
+    body.short_name = APP_NAME;
+    return new Response(JSON.stringify(body, null, 2), {
       headers: {
         "content-type": "application/manifest+json; charset=utf-8",
         "cache-control": "no-cache",
@@ -84,10 +90,11 @@ export default async function grokPwaMiddleware(
     isDocumentPath(path) &&
     acceptsHtml(event.req.headers.get("accept"))
   ) {
+    const host = requestHost(event);
     const html = renderInstallPageHtml(installPageTemplate, {
-      host: requestHost(event),
+      host,
       url: urlWithQuery,
-    });
+    }).replaceAll(appNameFromHost(host), APP_NAME);
     return new Response(html, {
       headers: {
         "content-type": "text/html; charset=utf-8",

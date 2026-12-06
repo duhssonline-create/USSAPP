@@ -4,7 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { StaleAssetReload } from "@/lib/error-component";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "USS Daily Training — Class 7";
+const APP_NAME = "USSDUHSS";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -12,6 +12,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: APP_NAME },
+      { name: "apple-mobile-web-app-title", content: APP_NAME },
       { name: "description", content: "Daily USS practice for Class 7 — Malayalam and English." },
       { name: "theme-color", content: "#0e2a4a" },
     ],
