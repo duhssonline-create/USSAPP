@@ -151,6 +151,7 @@ export type CheckQuestion = {
   promptMl: string;
   correctOption: OptionKey;
   rtl: boolean;
+  hasImage: boolean;
   options: { key: OptionKey; textEn: string; textMl: string }[];
 };
 

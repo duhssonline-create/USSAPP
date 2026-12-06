@@ -1260,11 +1260,13 @@ export const listCheckQuestions = createServerFn({ method: "POST" })
       correct_option: OptionKey;
       subject_code: string;
       subject_name: string;
+      has_image: boolean;
     }>`
       select q.id, q.option_count, q.correct_option,
              coalesce(en.prompt, '') as prompt_en,
              coalesce(ml.prompt, '') as prompt_ml,
-             s.code as subject_code, s.name_en as subject_name
+             s.code as subject_code, s.name_en as subject_name,
+             exists(select 1 from question_images i where i.question_id = q.id) as has_image
       from questions q
       join subjects s on s.id = q.subject_id
       left join question_translations en on en.question_id = q.id and en.locale = 'en'
@@ -1290,6 +1292,7 @@ export const listCheckQuestions = createServerFn({ method: "POST" })
       promptMl: q.prompt_ml,
       correctOption: q.correct_option,
       rtl: isRtlSubject(q.subject_code, q.subject_name),
+      hasImage: Boolean(q.has_image),
       options: optionRows
         .filter((o) => o.question_id === q.id)
         .slice(0, q.option_count)
@@ -1538,7 +1541,12 @@ export const getFigure = createServerFn({ method: "POST" })
       if (!ok[0].n) throw new Error("You cannot view that figure.");
     } else if (me.role === "TEACHER") {
       const row = await loadQuestionRow(sql, data);
-      if (!row || row.author_user_id !== me.user_id) throw new Error("You cannot view that figure.");
+      if (!row) throw new Error("You cannot view that figure.");
+      const mine = await sql<{ n: number }>`
+        select count(*)::int as n from teacher_subjects
+        where teacher_user_id = ${me.user_id} and subject_id = ${row.subject_id}
+      `;
+      if (!mine[0].n && row.author_user_id !== me.user_id) throw new Error("You cannot view that figure.");
     }
     const image = await sql<{ data: string }>`select data from question_images where question_id = ${data}`;
     return { data: image[0]?.data ?? null };

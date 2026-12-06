@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Figure } from "@/components/figure";
 import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { EmptyNote, Field, PageIntro, SelectInput, TextInput } from "@/components/ui";
@@ -86,6 +87,7 @@ function Checker({ subjects }: { subjects: SubjectRef[] }) {
               <div dir={row.rtl ? "rtl" : "ltr"} className={`mt-2 text-lg leading-relaxed whitespace-pre-line text-ink ${row.rtl ? "font-ar text-start" : view === "ml" ? "font-ml" : ""}`}>
                 <MathText text={`${index + 1}. ${prompt || "No text yet."}`} />
               </div>
+              {row.hasImage ? <Figure questionId={row.id} /> : null}
               <ul className="mt-3 space-y-2">
                 {row.options.map((option) => {
                   const text = view === "ml" ? option.textMl || option.textEn : option.textEn || option.textMl;
