@@ -27,6 +27,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   const [answers, setAnswers] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState(false);
+  const [sure, setSure] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const skew = useRef(0);
   const submitting = useRef(false);
@@ -187,7 +188,9 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   if (!paper || left == null) return <div className="h-64 animate-pulse rounded-lg bg-card" />;
 
   const question = paper.questions[index];
+  const last = index >= paper.questions.length - 1;
   const unanswered = paper.questions.filter((q) => !answers[q.id]).length;
+  const firstBlank = paper.questions.findIndex((q) => !answers[q.id]);
   const minutes = Math.floor(left / 60000);
   const seconds = Math.floor((left % 60000) / 1000);
 
@@ -207,8 +210,15 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
         <section className="rounded-lg border border-line bg-card p-5">
           <h2 className="text-xl font-semibold text-navy">Check before you submit</h2>
           <p className="mt-1 text-sm text-muted">
-            {unanswered ? `${unanswered} still unanswered.` : "Every question has an answer."} You can still go back and change them.
+            {unanswered
+              ? `${unanswered} still unanswered. Go back and answer them before you submit.`
+              : "Every question has an answer. You can still go back and change one."}
           </p>
+          {unanswered ? (
+            <p className="font-ml mt-1 text-sm text-muted">
+              {unanswered} ചോദ്യങ്ങൾക്ക് ഉത്തരം ഇല്ല. സമർപ്പിക്കുന്നതിന് മുമ്പ് അവയ്ക്ക് ഉത്തരമെഴുതുക.
+            </p>
+          ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
             {paper.questions.map((q, i) => (
               <button
@@ -232,7 +242,30 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
             <Button variant="secondary" onClick={() => setReview(false)}>
               Keep working
             </Button>
-            <Button onClick={() => void finish(false)}>Submit paper</Button>
+            {unanswered ? (
+              <Button
+                onClick={() => {
+                  setIndex(Math.max(0, firstBlank));
+                  setReview(false);
+                  setSure(false);
+                }}
+              >
+                Answer the rest
+              </Button>
+            ) : (
+              <Button onClick={() => void finish(false)}>Submit paper</Button>
+            )}
+            {unanswered ? (
+              sure ? (
+                <Button variant="secondary" onClick={() => void finish(false)}>
+                  Submit with {unanswered} blank
+                </Button>
+              ) : (
+                <Button variant="secondary" onClick={() => setSure(true)}>
+                  Submit anyway
+                </Button>
+              )
+            ) : null}
           </div>
         </section>
       ) : (
@@ -288,9 +321,6 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
             Next
           </Button>
         </div>
-        {!review ? (
-          <Button onClick={() => setReview(true)}>Review and submit</Button>
-        ) : null}
       </div>
       {!review ? (
         <div className="flex flex-wrap gap-2">
@@ -311,6 +341,9 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
             </button>
           ))}
         </div>
+      ) : null}
+      {!review && last ? (
+        <Button onClick={() => { setSure(false); setReview(true); }}>Review and submit</Button>
       ) : null}
     </div>
   );
