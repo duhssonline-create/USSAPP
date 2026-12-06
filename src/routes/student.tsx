@@ -52,7 +52,7 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
       <PageIntro
         kicker={`Medium · ${mediumLabel}`}
         title="Today’s desk"
-        lede="Open the paper when it is live. Your answers are saved as you go. Switch medium in the header if you want the other language."
+        lede="Open the paper when it is live. You choose Malayalam or English before the questions start."
       />
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       {!home ? <div className="h-40 animate-pulse rounded-lg bg-card" /> : null}

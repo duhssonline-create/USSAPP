@@ -4,7 +4,7 @@ import { Figure } from "@/components/figure";
 import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { Button, ErrorNote } from "@/components/ui";
-import { examLanguageChoice, openAttempt, saveAnswer, submitAttempt } from "@/lib/uss/api";
+import { examLanguageChoice, openAttempt, saveAnswer, setMyMedium, submitAttempt } from "@/lib/uss/api";
 import { formatDay } from "@/lib/uss/school";
 import type { AttemptPaper, Medium, OptionKey } from "@/lib/uss/types";
 
@@ -22,6 +22,8 @@ function ExamPage() {
 function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   const navigate = useNavigate();
   const [paper, setPaper] = useState<AttemptPaper | null>(null);
+  const [needMedium, setNeedMedium] = useState(false);
+  const [mediumPick, setMediumPick] = useState<Medium | null>(null);
   const [languages, setLanguages] = useState<{ code: string; nameEn: string; nameMl: string }[] | null>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string | null>>({});
@@ -39,6 +41,11 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
         if (cancel) return;
         if (choice.submitted) {
           setError("You have already submitted this examination.");
+          return;
+        }
+        if (!choice.started) {
+          setNeedMedium(true);
+          setLanguages(choice.options);
           return;
         }
         if (choice.options.length > 0 && !choice.chosen) {
@@ -63,7 +70,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     return () => {
       cancel = true;
     };
-  }, [examId, medium, navigate]);
+  }, [examId, navigate]);
 
   useEffect(() => {
     if (!paper) return;
@@ -92,7 +99,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
 
   function begin(languageCode: string) {
     setError(null);
-    openAttempt({ data: { examId, languageCode } })
+    openAttempt({ data: { examId, languageCode, medium: mediumPick ?? undefined } })
       .then((next) => {
         if (next.submitted) {
           void navigate({ to: "/result/$attemptId", params: { attemptId: String(next.attemptId) } });
@@ -146,7 +153,63 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     }
   }
 
-  if (languages && !paper) {
+  function chooseMedium(next: Medium) {
+    setError(null);
+    setMyMedium({ data: next })
+      .then(() => {
+        setMediumPick(next);
+        setNeedMedium(false);
+        if (languages && languages.length > 0) return;
+        return openAttempt({ data: { examId, medium: next } }).then((opened) => {
+          if (opened.submitted) {
+            void navigate({ to: "/result/$attemptId", params: { attemptId: String(opened.attemptId) } });
+            return;
+          }
+          setPaper(opened);
+          setAnswers(opened.answers);
+          skew.current = new Date(opened.serverNow).getTime() - Date.now();
+        });
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not set the medium."));
+  }
+
+  if (needMedium && !paper) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4">
+        <div>
+          <h1 className="text-3xl font-semibold text-navy">Choose your medium</h1>
+          <p className="font-ml mt-2 text-lg text-navy">മീഡിയം തിരഞ്ഞെടുക്കുക</p>
+          <p className="mt-2 text-sm text-muted">
+            The whole paper uses this language. After you start, it cannot be changed.
+          </p>
+          <p className="font-ml mt-1 text-sm text-muted">
+            പേപ്പർ മുഴുവൻ ഈ ഭാഷയിലായിരിക്കും. തുടങ്ങിയ ശേഷം മാറ്റാൻ കഴിയില്ല.
+          </p>
+        </div>
+        <div className="grid gap-3">
+          <button
+            type="button"
+            onClick={() => chooseMedium("ml")}
+            className="rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
+          >
+            <span className="font-ml block text-xl font-semibold text-navy">മലയാളം മീഡിയം</span>
+            <span className="text-sm text-muted">Malayalam medium</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => chooseMedium("en")}
+            className="rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
+          >
+            <span className="block text-xl font-semibold text-navy">English medium</span>
+            <span className="font-ml text-sm text-muted">ഇംഗ്ലീഷ് മീഡിയം</span>
+          </button>
+        </div>
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+      </div>
+    );
+  }
+
+  if (languages && languages.length > 0 && !paper) {
     return (
       <div className="mx-auto max-w-lg space-y-4">
         <div>
@@ -200,6 +263,9 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
         <div>
           <p className="text-xs font-semibold tracking-[0.16em] text-sky-2 uppercase">{formatDay(paper.examDate)}</p>
           <h1 className="text-2xl font-semibold text-navy">{paper.title}</h1>
+          <p className={`text-sm font-semibold text-sky-2 ${paper.medium === "ml" ? "font-ml" : ""}`}>
+            {paper.medium === "ml" ? "മലയാളം മീഡിയം" : "English medium"}
+          </p>
         </div>
         <p className={`rounded-md bg-navy px-4 py-2 text-lg font-semibold text-on-navy tabular-nums ${left < 60_000 ? "bg-bad" : ""}`}>
           {minutes}:{String(seconds).padStart(2, "0")}

@@ -2255,16 +2255,27 @@ export const examLanguageChoice = createServerFn({ method: "POST" })
     return {
       chosen: attempt[0]?.language_code ?? "",
       submitted: attempt[0]?.status === "submitted",
+      started: attempt[0]?.status === "in_progress",
       options: languages.map((row) => ({ code: row.code, nameEn: row.name_en, nameMl: row.name_ml })),
     };
   });
 
+async function lockMedium(sql: Sql, attemptId: number, stored: string, chosen: string, profile: Medium): Promise<Medium> {
+  const have: Medium | "" = stored === "ml" || stored === "en" ? stored : "";
+  const next: Medium = have || (chosen === "ml" || chosen === "en" ? chosen : profile);
+  if (!have) {
+    await sql`update student_exam_attempts set medium = ${next} where id = ${attemptId} and medium = ''`;
+  }
+  return next;
+}
+
 export const openAttempt = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { examId: number; languageCode?: string }) => {
+  .validator((input: { examId: number; languageCode?: string; medium?: Medium }) => {
     const n = Number(input?.examId);
     if (!Number.isInteger(n)) throw new Error("Missing examination.");
-    return { examId: n, languageCode: String(input?.languageCode ?? "").trim() };
+    const medium: Medium | "" = input?.medium === "ml" || input?.medium === "en" ? input.medium : "";
+    return { examId: n, languageCode: String(input?.languageCode ?? "").trim(), medium };
   })
   .handler(async ({ context, data }): Promise<AttemptPaper> => {
     const sql = await getSql();
@@ -2289,8 +2300,9 @@ export const openAttempt = createServerFn({ method: "POST" })
       status: "in_progress" | "submitted";
       started_at: unknown;
       language_code: string;
+      medium: string;
     }>`
-      select id, status, started_at, language_code from student_exam_attempts
+      select id, status, started_at, language_code, medium from student_exam_attempts
       where exam_id = ${data.examId} and student_user_id = ${me.user_id}
     `;
     if (existing[0]?.status === "submitted") {
@@ -2317,7 +2329,7 @@ export const openAttempt = createServerFn({ method: "POST" })
         await audit(sql, context.userId, "auto_submit", "attempt", String(existing[0].id), "");
         throw new Error("Time is up. Your answers were submitted.");
       }
-      return buildPaper(sql, existing[0].id, me.medium);
+      return buildPaper(sql, existing[0].id, await lockMedium(sql, existing[0].id, existing[0].medium, data.medium, me.medium));
     }
     if (codes.size > 0 && !picked) throw new Error("Choose your language.");
     const phase = examPhase(
@@ -2335,9 +2347,10 @@ export const openAttempt = createServerFn({ method: "POST" })
     `;
     if (!reopened[0] && me.username !== "test" && phase !== "open") throw new Error("This examination is not open.");
     if (!reopened[0] && me.username === "test" && !draftCheck && phase === "closed") throw new Error("This examination is not open.");
+    const locked = data.medium === "ml" || data.medium === "en" ? data.medium : me.medium;
     const created = await sql<{ id: number }>`
-      insert into student_exam_attempts (exam_id, student_user_id, language_code)
-      values (${data.examId}, ${me.user_id}, ${picked})
+      insert into student_exam_attempts (exam_id, student_user_id, language_code, medium)
+      values (${data.examId}, ${me.user_id}, ${picked}, ${locked})
       on conflict (exam_id, student_user_id) do nothing
       returning id
     `;
@@ -2356,7 +2369,7 @@ export const openAttempt = createServerFn({ method: "POST" })
       `;
     }
     await audit(sql, context.userId, "start_exam", "attempt", String(attemptId), picked || String(data.examId));
-    return buildPaper(sql, attemptId, me.medium);
+    return buildPaper(sql, attemptId, await lockMedium(sql, attemptId, "", data.medium, me.medium));
   });
 
 export const clearTestAttempts = createServerFn({ method: "POST" })

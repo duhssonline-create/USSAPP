@@ -141,7 +141,7 @@ export function Shell({
             ) : null}
           </Link>
           <div className="flex items-center gap-3">
-            {profile.role === "STUDENT" ? (
+            {profile.role === "STUDENT" && !pathname.startsWith("/exam") ? (
               <div className="flex rounded-md bg-navy-2 p-0.5 text-xs font-semibold">
                 {(["en", "ml"] as const).map((medium) => (
                   <button
