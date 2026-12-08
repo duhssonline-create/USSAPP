@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Button, Field, TextInput } from "@/components/ui";
-import { getReports, resetStudentExam } from "@/lib/uss/api";
+import { getReports, omitReportStudent, resetStudentExam, restoreReportStudent } from "@/lib/uss/api";
 import { formatDay, todayIst, addDays } from "@/lib/uss/school";
 import type { ReportBundle } from "@/lib/uss/types";
 
@@ -22,7 +22,6 @@ function Reports() {
   const [to, setTo] = useState(todayIst());
   const [span, setSpan] = useState(false);
   const [report, setReport] = useState<ReportBundle | null>(null);
-  const [leftOut, setLeftOut] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
@@ -36,7 +35,6 @@ function Reports() {
     }
     const id = request.current + 1;
     request.current = id;
-    setLeftOut([]);
     setError(null);
     setBusy(true);
     return getReports({ data: { from: start, to: end } })
@@ -86,9 +84,23 @@ function Reports() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not reset that student."));
   }
 
+  function leaveOut(username: string) {
+    setError(null);
+    omitReportStudent({ data: username })
+      .then(() => load())
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not leave that student out."));
+  }
+
+  function putBack(username: string) {
+    setError(null);
+    restoreReportStudent({ data: username })
+      .then(() => load())
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not put that student back."));
+  }
+
   const held = report?.papersHeld ?? 0;
-  const present = (report?.students ?? []).filter((row) => !leftOut.includes(row.username));
-  const absent = (report?.absent ?? []).filter((row) => !leftOut.includes(`absent:${row.username}`));
+  const present = report?.students ?? [];
+  const absent = (report?.absent ?? []).filter((student) => !present.some((row) => row.username === student.username));
   const rows = span
     ? [
         ...present,
@@ -212,7 +224,7 @@ function Reports() {
                 <button
                   type="button"
                   className="ml-3 text-sm font-semibold text-bad underline"
-                  onClick={() => setLeftOut((list) => [...list, row.username])}
+                  onClick={() => leaveOut(row.username)}
                 >
                   Leave out
                 </button>
@@ -232,9 +244,24 @@ function Reports() {
               <button
                 type="button"
                 className="no-print ml-1 text-bad"
-                onClick={() => setLeftOut((list) => [...list, `absent:${student.username}`])}
+                onClick={() => leaveOut(student.username)}
               >
                 ×
+              </button>
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {report?.omitted?.length ? (
+        <p className="no-print mt-3 text-sm leading-relaxed text-muted">
+          <span className="font-semibold text-navy">Left out: </span>
+          {report.omitted.map((student, index) => (
+            <span key={student.username}>
+              {index ? ", " : ""}
+              {student.name}
+              {student.className ? ` (${student.className})` : ""}
+              <button type="button" className="ml-1 text-navy underline" onClick={() => putBack(student.username)}>
+                put back
               </button>
             </span>
           ))}

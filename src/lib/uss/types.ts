@@ -311,6 +311,7 @@ export type ReportBundle = {
   questionRemoved: boolean;
   papersHeld: number;
   absent: { name: string; className: string; username: string }[];
+  omitted: { name: string; className: string; username: string }[];
   students: {
     name: string;
     username: string;

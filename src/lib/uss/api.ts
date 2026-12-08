@@ -298,12 +298,17 @@ async function purgeEndedQuestions(sql: Sql) {
 
 async function seedSchoolRoster(sql: Sql) {
   await ensureClassColumn(sql);
+  const skipped = await sql<{ full_name: string; class_name: string }>`
+    select full_name, class_name from roster_skipped
+  `;
+  const skip = new Set(skipped.map((row) => `${row.full_name}|${row.class_name ?? ""}`));
   const existing = await sql<{ full_name: string; class_name: string }>`
     select full_name, class_name from profiles where role = 'STUDENT'
   `;
   const have = new Set(existing.map((row) => `${row.full_name}|${row.class_name}`));
   for (const student of SCHOOL_ROSTER) {
-    if (have.has(`${student.fullName}|${student.className}`)) continue;
+    const key = `${student.fullName}|${student.className}`;
+    if (have.has(key) || skip.has(key)) continue;
     const id = crypto.randomUUID();
     const username = await nextStudentUsername(sql, student.fullName, student.className);
     const email = schoolEmail(username);
@@ -1002,6 +1007,21 @@ export const deletePerson = createServerFn({ method: "POST" })
     `;
     if (owned[0].n > 0) {
       throw new Error("This teacher still has questions. Reassign or delete those questions first.");
+    }
+    if (target.role === "STUDENT") {
+      const klass = await sql<{ class_name: string }>`
+        select class_name from profiles where user_id = ${data}
+      `;
+      await sql`
+        insert into roster_skipped (full_name, class_name)
+        values (${target.full_name}, ${klass[0]?.class_name ?? ""})
+        on conflict do nothing
+      `;
+      await sql`
+        insert into report_omissions (username)
+        values (${target.username})
+        on conflict do nothing
+      `;
     }
     try {
       await sql`delete from "user" where id = ${data}`;
@@ -2829,6 +2849,8 @@ export const getReports = createServerFn({ method: "POST" })
       where t.status = 'submitted'
         and e.exam_date between ${data.from} and ${data.to}
         and p.username <> 'test'
+        and p.active = true
+        and p.username not in (select username from report_omissions)
         and (
           s.kind <> 'first_language'
           or t.language_code = ''
@@ -2855,6 +2877,7 @@ export const getReports = createServerFn({ method: "POST" })
       where p.role = 'STUDENT'
         and p.active = true
         and p.username <> 'test'
+        and p.username not in (select username from report_omissions)
         and not exists (
           select 1
           from student_exam_attempts t
@@ -2864,6 +2887,14 @@ export const getReports = createServerFn({ method: "POST" })
             and e.exam_date between ${data.from} and ${data.to}
         )
       order by p.class_name, p.full_name
+    `;
+    const omitted = await sql<{ name: string; class_name: string; username: string }>`
+      select coalesce(p.full_name, o.username) as name,
+             coalesce(p.class_name, '') as class_name,
+             o.username
+      from report_omissions o
+      left join profiles p on p.username = o.username
+      order by o.username
     `;
     const ranked = students
       .map((s) => {
@@ -2900,8 +2931,41 @@ export const getReports = createServerFn({ method: "POST" })
       questionRemoved: (removed[0]?.n ?? 0) > 0,
       papersHeld: held[0]?.n ?? 0,
       absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
+      omitted: omitted.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
       students: ranked,
     };
+  });
+
+export const omitReportStudent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((username: string) => {
+    const name = String(username ?? "").trim();
+    if (!name || name.length > 40) throw new Error("Missing student.");
+    return name;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    await sql`
+      insert into report_omissions (username)
+      values (${data})
+      on conflict do nothing
+    `;
+    return { ok: true };
+  });
+
+export const restoreReportStudent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((username: string) => {
+    const name = String(username ?? "").trim();
+    if (!name) throw new Error("Missing student.");
+    return name;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await requireActive(sql, context.userId, ["ADMIN"]);
+    await sql`delete from report_omissions where username = ${data}`;
+    return { ok: true };
   });
 
 export const getSettings = createServerFn({ method: "GET" })
