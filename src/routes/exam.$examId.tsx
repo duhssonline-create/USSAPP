@@ -125,7 +125,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     return () => window.clearInterval(id);
   }, [paper]);
 
-  async function choose(questionId: string, option: OptionKey) {
+  async function choose(questionId: string, option: OptionKey | null) {
     if (!paper) return;
     setAnswers((prev) => ({ ...prev, [questionId]: option }));
     try {
@@ -372,6 +372,16 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
               );
             })}
           </div>
+          {answers[question.id] ? (
+            <button
+              type="button"
+              onClick={() => void choose(question.id, null)}
+              className="mt-3 text-sm font-semibold text-navy underline"
+            >
+              Remove this answer
+              <span className="font-ml"> · ഉത്തരം നീക്കുക</span>
+            </button>
+          ) : null}
         </article>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

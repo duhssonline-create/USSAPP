@@ -2420,15 +2420,16 @@ async function ownAttempt(sql: Sql, attemptId: number, userId: string) {
 
 export const saveAnswer = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { attemptId: number; questionId: string; option: OptionKey }) => {
+  .validator((input: { attemptId: number; questionId: string; option: OptionKey | null }) => {
     if (!Number.isInteger(Number(input?.attemptId)) || !input?.questionId) {
       throw new Error("Missing answer.");
     }
-    if (!isOptionKey(input.option)) throw new Error("Choose an option.");
+    const option = input.option == null ? null : input.option;
+    if (option !== null && !isOptionKey(option)) throw new Error("Choose an option.");
     return {
       attemptId: Number(input.attemptId),
       questionId: String(input.questionId),
-      option: input.option,
+      option,
     };
   })
   .handler(async ({ context, data }) => {
@@ -2462,8 +2463,10 @@ export const saveAnswer = createServerFn({ method: "POST" })
         )
     `;
     if (!allowed[0]) throw new Error("That question is not on this paper.");
-    const max = allowed[0].option_count === 3 ? 3 : 4;
-    if (KEYS.indexOf(data.option) >= max) throw new Error("That option is not on this question.");
+    if (data.option) {
+      const max = allowed[0].option_count === 3 ? 3 : 4;
+      if (KEYS.indexOf(data.option) >= max) throw new Error("That option is not on this question.");
+    }
     await sql`
       insert into student_answers (attempt_id, question_id, selected_option)
       values (${data.attemptId}, ${data.questionId}, ${data.option})
