@@ -360,25 +360,29 @@ function loadImage(src: string) {
   });
 }
 
-export async function downloadWrittenPaper(paper: WrittenPaper) {
+export async function downloadWrittenPaper(paper: WrittenPaper | WrittenPaper[]) {
   await readyFont();
+  const papers = Array.isArray(paper) ? paper : [paper];
   const pictures = new Map<string, HTMLImageElement>();
-  for (const question of paper.questions) {
-    if (!question.image) continue;
-    try {
-      pictures.set(question.id, await loadImage(question.image));
-    } catch {
-      pictures.delete(question.id);
+  for (const item of papers) {
+    for (const question of item.questions) {
+      if (!question.image || pictures.has(question.id)) continue;
+      try {
+        pictures.set(question.id, await loadImage(question.image));
+      } catch {
+        pictures.delete(question.id);
+      }
     }
   }
-  const pages = drawWritten(paper, pictures);
+  const pages = papers.flatMap((item) => drawWritten(item, pictures));
   const images = [];
   for (const page of pages) images.push({ data: await jpegOf(page), w: page.width, h: page.height });
   const pdf = pdfFromJpegs(images);
-  const medium = paper.medium === "ml" ? "malayalam" : "english";
-  const stem = paper.checkCopy
-    ? `uss-check-${medium}-${paper.examDate}`
-    : `uss-paper-${medium}-${paper.examDate}`;
+  const both = papers.length > 1;
+  const medium = both ? "both" : papers[0].medium === "ml" ? "malayalam" : "english";
+  const stem = papers[0].checkCopy
+    ? `uss-check-${medium}-${papers[0].examDate}`
+    : `uss-paper-${medium}-${papers[0].examDate}`;
   downloadBlob(new Blob([pdf], { type: "application/pdf" }), `${stem}.pdf`);
 }
 

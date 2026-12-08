@@ -45,7 +45,7 @@ function Checker({ subjects, schoolName }: { subjects: SubjectRef[]; schoolName:
     setSaving(true);
     setError(null);
     try {
-      const questions: WrittenPaper["questions"] = [];
+      const questions = [];
       for (let index = 0; index < rows.length; index += 1) {
         const row = rows[index];
         let image: string | null = null;
@@ -53,32 +53,32 @@ function Checker({ subjects, schoolName }: { subjects: SubjectRef[]; schoolName:
           const figure = await getFigure({ data: row.id });
           image = figure.data;
         }
-        const prompt = view === "ml" ? row.promptMl || row.promptEn : row.promptEn || row.promptMl;
-        questions.push({
+        questions.push({ row, image, number: index + 1 });
+      }
+      const sheet = (medium: Medium): WrittenPaper => ({
+        schoolName,
+        title: medium === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
+        examDate: day,
+        className: "7",
+        durationMinutes: 0,
+        maxMarks: questions.length,
+        medium,
+        checkCopy: true,
+        questions: questions.map(({ row, image, number }) => ({
           id: row.id,
-          number: index + 1,
-          subject: view === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
-          prompt,
+          number,
+          subject: medium === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
+          prompt: (medium === "ml" ? row.promptMl || row.promptEn : row.promptEn || row.promptMl).trim(),
           rtl: row.rtl,
           image,
           correctOption: row.correctOption,
           options: row.options.map((option) => ({
             key: option.key,
-            text: (view === "ml" ? option.textMl || option.textEn : option.textEn || option.textMl).trim(),
+            text: (medium === "ml" ? option.textMl || option.textEn : option.textEn || option.textMl).trim(),
           })),
-        });
-      }
-      await downloadWrittenPaper({
-        schoolName,
-        title: view === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
-        examDate: day,
-        className: "7",
-        durationMinutes: 0,
-        maxMarks: questions.length,
-        medium: view,
-        checkCopy: true,
-        questions,
+        })),
       });
+      await downloadWrittenPaper([sheet("en"), sheet("ml")]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not make the PDF.");
     } finally {
