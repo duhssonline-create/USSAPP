@@ -376,7 +376,10 @@ export async function downloadWrittenPaper(paper: WrittenPaper) {
   for (const page of pages) images.push({ data: await jpegOf(page), w: page.width, h: page.height });
   const pdf = pdfFromJpegs(images);
   const medium = paper.medium === "ml" ? "malayalam" : "english";
-  downloadBlob(new Blob([pdf], { type: "application/pdf" }), `uss-paper-${medium}-${paper.examDate}.pdf`);
+  const stem = paper.checkCopy
+    ? `uss-check-${medium}-${paper.examDate}`
+    : `uss-paper-${medium}-${paper.examDate}`;
+  downloadBlob(new Blob([pdf], { type: "application/pdf" }), `${stem}.pdf`);
 }
 
 function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement>) {
@@ -445,6 +448,19 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
     g.lineTo(right, lineY);
     g.stroke();
     lineY += 36;
+    if (paper.checkCopy) {
+      g.textAlign = "left";
+      g.font = `400 22px ${face}`;
+      g.fillStyle = "#122033";
+      const note = ml
+        ? "അധ്യാപക പരിശോധന. ഓരോ ചോദ്യത്തിനും താഴെ ശരിയായ ഉത്തരം കൊടുത്തിട്ടുണ്ട്."
+        : "Teacher check copy. The correct answer is shown under each question.";
+      for (const line of wrap(g, note, inner)) {
+        g.fillText(line, left, lineY);
+        lineY += 30;
+      }
+      return lineY + 8;
+    }
     g.textAlign = "left";
     g.font = `600 24px ${face}`;
     g.fillText(ml ? `സമയം: ${paper.durationMinutes} മിനിറ്റ്` : `Time: ${paper.durationMinutes} minutes`, left, lineY);
@@ -594,7 +610,13 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
     const prompts = promptLines(question);
     const options = optionPlan(question);
     const picture = pictureSize(question.id);
-    const block = (showSubject ? 30 : 0) + prompts.lines.length * 34 + (picture ? picture.h + 12 : 0) + optionHeight(options) + 16;
+    const block =
+      (showSubject ? 30 : 0) +
+      prompts.lines.length * 34 +
+      (picture ? picture.h + 12 : 0) +
+      optionHeight(options) +
+      (question.correctOption ? 32 : 0) +
+      16;
     if (y + block > bottom && y > 180) newPage();
     if (showSubject) {
       if (y + 30 > bottom) newPage();
@@ -696,6 +718,16 @@ function drawWritten(paper: WrittenPaper, pictures: Map<string, HTMLImageElement
           y += 32;
         }
       }
+    }
+    if (question.correctOption) {
+      if (y + 32 > bottom) newPage();
+      const g = pen();
+      g.direction = "ltr";
+      g.textAlign = "left";
+      g.fillStyle = "#1c6b45";
+      g.font = `700 22px ${face}`;
+      g.fillText(ml ? `ഉത്തരം: ${question.correctOption}` : `Answer: ${question.correctOption}`, left, y + 24);
+      y += 32;
     }
     y += 12;
   }

@@ -171,6 +171,7 @@ export type WrittenPaper = {
   durationMinutes: number;
   maxMarks: number;
   medium: Medium;
+  checkCopy?: boolean;
   questions: {
     id: string;
     number: number;
@@ -178,6 +179,7 @@ export type WrittenPaper = {
     prompt: string;
     rtl: boolean;
     image: string | null;
+    correctOption?: string;
     options: { key: string; text: string }[];
   }[];
 };

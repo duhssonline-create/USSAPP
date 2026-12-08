@@ -4,26 +4,28 @@ import { Figure } from "@/components/figure";
 import { MathText } from "@/components/math-text";
 import { Shell } from "@/components/shell";
 import { EmptyNote, Field, PageIntro, SelectInput, TextInput } from "@/components/ui";
-import { listCheckQuestions } from "@/lib/uss/api";
+import { getFigure, listCheckQuestions } from "@/lib/uss/api";
+import { downloadWrittenPaper } from "@/lib/uss/download";
 import { todayIst } from "@/lib/uss/school";
-import type { CheckQuestion, Medium, SubjectRef } from "@/lib/uss/types";
+import type { CheckQuestion, Medium, SubjectRef, WrittenPaper } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/check")({ component: CheckPage });
 
 function CheckPage() {
   return (
     <Shell allow={["TEACHER"]}>
-      {({ profile }) => <Checker subjects={profile.subjects} />}
+      {({ profile, schoolName }) => <Checker subjects={profile.subjects} schoolName={schoolName} />}
     </Shell>
   );
 }
 
-function Checker({ subjects }: { subjects: SubjectRef[] }) {
+function Checker({ subjects, schoolName }: { subjects: SubjectRef[]; schoolName: string }) {
   const [subjectId, setSubjectId] = useState(subjects[0] ? String(subjects[0].id) : "");
   const [day, setDay] = useState(todayIst());
   const [view, setView] = useState<Medium>("en");
   const [rows, setRows] = useState<CheckQuestion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!subjectId || !day) return;
@@ -37,6 +39,52 @@ function Checker({ subjects }: { subjects: SubjectRef[] }) {
   }, [subjectId, day]);
 
   const chosen = subjects.find((subject) => subject.id === Number(subjectId));
+
+  async function downloadPdf() {
+    if (!rows?.length || !chosen) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const questions: WrittenPaper["questions"] = [];
+      for (let index = 0; index < rows.length; index += 1) {
+        const row = rows[index];
+        let image: string | null = null;
+        if (row.hasImage) {
+          const figure = await getFigure({ data: row.id });
+          image = figure.data;
+        }
+        const prompt = view === "ml" ? row.promptMl || row.promptEn : row.promptEn || row.promptMl;
+        questions.push({
+          id: row.id,
+          number: index + 1,
+          subject: view === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
+          prompt,
+          rtl: row.rtl,
+          image,
+          correctOption: row.correctOption,
+          options: row.options.map((option) => ({
+            key: option.key,
+            text: (view === "ml" ? option.textMl || option.textEn : option.textEn || option.textMl).trim(),
+          })),
+        });
+      }
+      await downloadWrittenPaper({
+        schoolName,
+        title: view === "ml" && chosen.nameMl ? chosen.nameMl : chosen.nameEn,
+        examDate: day,
+        className: "7",
+        durationMinutes: 0,
+        maxMarks: questions.length,
+        medium: view,
+        checkCopy: true,
+        questions,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not make the PDF.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -74,6 +122,14 @@ function Checker({ subjects }: { subjects: SubjectRef[] }) {
             മലയാളം
           </button>
         </div>
+        <button
+          type="button"
+          disabled={!rows?.length || saving}
+          onClick={() => void downloadPdf()}
+          className="min-h-11 rounded-md border border-navy bg-card px-4 text-sm font-semibold text-navy disabled:opacity-50"
+        >
+          {saving ? "Preparing…" : "Download PDF"}
+        </button>
       </div>
       {error ? <p className="text-sm text-bad">{error}</p> : null}
       {!rows ? <div className="h-32 animate-pulse rounded-lg bg-card" /> : null}
