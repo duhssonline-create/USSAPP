@@ -183,8 +183,8 @@ export function Shell({
           })}
         </nav>
       </header>
-      {desk.announcements.length ? (
-        <div className="border-b border-line bg-sky">
+      {desk.announcements.length && !pathname.startsWith("/reports") ? (
+        <div className="border-b border-line bg-sky no-print">
           <div className="mx-auto max-w-5xl space-y-1 px-4 py-3">
             {desk.announcements.map((a) => (
               <p key={a.id} className="text-sm">
