@@ -39,9 +39,9 @@ function pieces(text: string, key: string): ReactNode[] {
       if (num && den) {
         flush();
         out.push(
-          <span key={`${key}-f${i}`} className="mx-0.5 inline-flex flex-col items-center justify-center align-middle leading-none">
-            <span className="border-b border-current px-1 pb-0.5">{pieces(num.inner, `${key}-n${i}`)}</span>
-            <span className="px-1 pt-0.5">{pieces(den.inner, `${key}-d${i}`)}</span>
+          <span key={`${key}-f${i}`} className="mx-0.5 inline-block align-middle text-center leading-none">
+            <span className="block border-b border-current px-1 pb-0.5">{pieces(num.inner, `${key}-n${i}`)}</span>
+            <span className="block px-1 pt-0.5">{pieces(den.inner, `${key}-d${i}`)}</span>
           </span>,
         );
         i = den.end;
@@ -86,5 +86,10 @@ function pieces(text: string, key: string): ReactNode[] {
 }
 
 export function MathText({ text }: { text: string }) {
-  return <>{pieces(normalizeLatex(text), "m")}</>;
+  const source = typeof text === "string" ? text : "";
+  try {
+    return <>{pieces(normalizeLatex(source), "m")}</>;
+  } catch {
+    return <>{source}</>;
+  }
 }

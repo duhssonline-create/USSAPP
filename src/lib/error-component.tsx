@@ -16,33 +16,15 @@ function staleAsset(error: unknown) {
   return /dynamically imported module|module script failed|Failed to fetch|Loading chunk|preload/i.test(message);
 }
 
-function reloadOnce() {
-  if (sessionStorage.getItem(RELOAD_KEY) === "1") return;
-  sessionStorage.setItem(RELOAD_KEY, "1");
-  window.location.reload();
-}
-
 export function StaleAssetReload() {
   useEffect(() => {
     const timer = window.setTimeout(() => sessionStorage.removeItem(RELOAD_KEY), 8000);
-    const onPreload = (event: Event) => {
-      event.preventDefault();
-      reloadOnce();
-    };
-    window.addEventListener("vite:preloadError", onPreload);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("vite:preloadError", onPreload);
-    };
+    return () => window.clearTimeout(timer);
   }, []);
   return null;
 }
 
 export function AppErrorComponent({ error }: ErrorComponentProps) {
-  useEffect(() => {
-    if (staleAsset(error)) reloadOnce();
-  }, [error]);
-
   return (
     <main
       className={

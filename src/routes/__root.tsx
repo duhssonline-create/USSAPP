@@ -21,16 +21,10 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:wght@600;700&family=Noto+Naskh+Arabic:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap",
-      },
     ],
     scripts: [
       {
-        children: `window.addEventListener("vite:preloadError",function(e){e.preventDefault();var k="uss-reload-once";if(sessionStorage.getItem(k)==="1")return;sessionStorage.setItem(k,"1");location.reload()});window.addEventListener("unhandledrejection",function(e){var m=String(e.reason&&(e.reason.message||e.reason)||"");if(m.indexOf("dynamically imported module")<0&&m.indexOf("module script failed")<0)return;e.preventDefault();var k="uss-reload-once";if(sessionStorage.getItem(k)==="1")return;sessionStorage.setItem(k,"1");location.reload()});`,
+        children: `(function(){var k="uss-reload-once";function paint(){var b=document.body;if(!b)return;b.innerHTML='<main style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f6fa;color:#0e2a4a;font-family:sans-serif;padding:24px;text-align:center"><div><h1 style="font-size:22px;margin:0">The page did not finish loading</h1><p style="margin:8px 0 0">The last update is ready. Reload once.</p><button style="margin-top:16px;background:#0e2a4a;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-weight:700" onclick="location.reload()">Reload</button></div></main>'}function recover(){try{var s=sessionStorage.getItem(k);if(s==="1"||s==="2"){sessionStorage.setItem(k,"2");paint();return}sessionStorage.setItem(k,"1");location.reload()}catch(e){paint()}}window.addEventListener("vite:preloadError",function(e){e.preventDefault();recover()});window.addEventListener("unhandledrejection",function(e){var m=String(e.reason&&(e.reason.message||e.reason)||"");if(m.indexOf("dynamically imported module")<0&&m.indexOf("module script failed")<0&&m.indexOf("Importing a module script failed")<0&&m.indexOf("Failed to fetch dynamically imported module")<0)return;e.preventDefault();recover()});})();`,
       },
     ],
   }),
