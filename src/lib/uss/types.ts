@@ -319,6 +319,7 @@ export type ReportBundle = {
   bySubject: SubjectPerf[];
   questionRemoved: boolean;
   papersHeld: number;
+  rangeQuestions: number;
   absent: { name: string; className: string; username: string }[];
   omitted: { name: string; className: string; username: string }[];
   students: {

@@ -1455,6 +1455,12 @@ export const saveQuestion = createServerFn({ method: "POST" })
       }
     }
     await writeQuestionBody(sql, data.id, payload);
+    if (existing.correct_option !== payload.correctOption) {
+      const exams = await sql<{ id: number }>`
+        select distinct exam_id as id from daily_exam_questions where question_id = ${data.id}
+      `;
+      for (const exam of exams) await rescoreExam(sql, exam.id);
+    }
     await audit(sql, context.userId, "save_question", "question", data.id, status);
     return { id: data.id, status };
   });
@@ -2823,7 +2829,8 @@ export const getReports = createServerFn({ method: "POST" })
       from daily_exams e
       left join results r on r.exam_id = e.id
         and r.student_user_id not in (select user_id from profiles where username = 'test')
-      where e.exam_date between ${data.from} and ${data.to}
+      where e.status = 'published'
+        and e.exam_date between ${data.from} and ${data.to}
       group by e.id, e.exam_date, e.title
       order by e.exam_date desc, e.id desc
     `;
@@ -2836,7 +2843,8 @@ export const getReports = createServerFn({ method: "POST" })
       join daily_exams e on e.id = t.exam_id
       join questions q on q.id = a.question_id
       join subjects s on s.id = q.subject_id
-      where e.exam_date between ${data.from} and ${data.to}
+      where e.status = 'published'
+        and e.exam_date between ${data.from} and ${data.to}
         and t.student_user_id not in (select user_id from profiles where username = 'test')
         and not exists (
           select 1 from daily_exam_questions deq
@@ -2845,60 +2853,119 @@ export const getReports = createServerFn({ method: "POST" })
       group by s.id, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order
     `;
-    const students = await sql<{
-      name: string;
-      username: string;
-      class_name: string;
-      total: number;
-      papers: number;
-      correct: number;
-      wrong: number;
-      missed: number;
-      marks: unknown;
-    }>`
-      select p.full_name as name, p.username, p.class_name,
-             count(q.id)::int as total,
-             count(distinct t.exam_id)::int as papers,
-             count(*) filter (where a.selected_option is not null and a.selected_option = q.correct_option)::int as correct,
-             count(*) filter (where a.selected_option is not null and a.selected_option <> q.correct_option)::int as wrong,
-             count(*) filter (where a.selected_option is null)::int as missed,
-             coalesce(sum(
-               case
-                 when a.selected_option is null then 0::numeric
-                 when a.selected_option = q.correct_option then ${settings.marksPerCorrect}::numeric
-                 else ${-settings.negativeMark}::numeric
-               end
-             ), 0) as marks
-      from student_exam_attempts t
-      join profiles p on p.user_id = t.student_user_id
-      join daily_exams e on e.id = t.exam_id
-      join daily_exam_questions deq on deq.exam_id = e.id and deq.cancelled = false
-      join questions q on q.id = deq.question_id
-      join subjects s on s.id = q.subject_id
-      left join student_answers a on a.attempt_id = t.id and a.question_id = q.id
-      where t.status = 'submitted'
-        and e.exam_date between ${data.from} and ${data.to}
-        and p.username <> 'test'
-        and p.active = true
-        and p.username not in (select username from report_omissions)
-        and (
-          s.kind <> 'first_language'
-          or t.language_code = ''
-          or s.code = t.language_code
-        )
-      group by p.user_id, p.full_name, p.username, p.class_name
-    `;
-    const held = await sql<{ n: number }>`
-      select count(*)::int as n
+    const published = await sql<{ id: number }>`
+      select id
       from daily_exams
       where status = 'published'
         and exam_date between ${data.from} and ${data.to}
     `;
+    const sizes = await sql<{ exam_id: number; kind: string; code: string; n: number }>`
+      select deq.exam_id, s.kind, s.code, count(*)::int as n
+      from daily_exam_questions deq
+      join daily_exams e on e.id = deq.exam_id
+      join questions q on q.id = deq.question_id
+      join subjects s on s.id = q.subject_id
+      where e.status = 'published'
+        and deq.cancelled = false
+        and e.exam_date between ${data.from} and ${data.to}
+      group by deq.exam_id, s.kind, s.code
+    `;
+    const core = new Map<number, number>();
+    const languages = new Map<number, { code: string; n: number }[]>();
+    for (const row of sizes) {
+      if (row.kind === "first_language") {
+        const list = languages.get(row.exam_id) ?? [];
+        list.push({ code: row.code, n: row.n });
+        languages.set(row.exam_id, list);
+      } else {
+        core.set(row.exam_id, (core.get(row.exam_id) ?? 0) + row.n);
+      }
+    }
+    const paperSize = (examId: number, language: string) => {
+      const base = core.get(examId) ?? 0;
+      const langs = languages.get(examId) ?? [];
+      if (!langs.length) return base;
+      const own = language ? langs.find((item) => item.code === language) : undefined;
+      const extra = own ? own.n : Math.min(...langs.map((item) => item.n));
+      return base + extra;
+    };
+    const examIds = published.map((row) => row.id);
+    const rangeQuestions = examIds.reduce((sum, id) => sum + paperSize(id, ""), 0);
+    const scored = await sql<{
+      user_id: string;
+      name: string;
+      username: string;
+      class_name: string;
+      language_code: string;
+      exam_id: number;
+      correct: number;
+      wrong: number;
+      missed: number;
+      marks: unknown;
+      max_marks: unknown;
+    }>`
+      select p.user_id, p.full_name as name, p.username, p.class_name,
+             t.language_code, r.exam_id,
+             r.correct_count as correct, r.incorrect_count as wrong,
+             r.unanswered_count as missed, r.marks, r.max_marks
+      from results r
+      join student_exam_attempts t on t.id = r.attempt_id
+      join profiles p on p.user_id = r.student_user_id
+      join daily_exams e on e.id = r.exam_id
+      where e.status = 'published'
+        and e.exam_date between ${data.from} and ${data.to}
+        and p.role = 'STUDENT'
+        and p.username <> 'test'
+        and p.active = true
+        and p.username not in (select username from report_omissions)
+    `;
+    const grouped = new Map<
+      string,
+      {
+        name: string;
+        username: string;
+        className: string;
+        language: string;
+        exams: Set<number>;
+        correct: number;
+        wrong: number;
+        missed: number;
+        marks: number;
+        max: number;
+      }
+    >();
+    for (const row of scored) {
+      let student = grouped.get(row.user_id);
+      if (!student) {
+        student = {
+          name: row.name,
+          username: row.username,
+          className: row.class_name ?? "",
+          language: "",
+          exams: new Set(),
+          correct: 0,
+          wrong: 0,
+          missed: 0,
+          marks: 0,
+          max: 0,
+        };
+        grouped.set(row.user_id, student);
+      }
+      if (row.language_code) student.language = row.language_code;
+      if (student.exams.has(row.exam_id)) continue;
+      student.exams.add(row.exam_id);
+      student.correct += asNum(row.correct);
+      student.wrong += asNum(row.wrong);
+      student.missed += asNum(row.missed);
+      student.marks += asNum(row.marks);
+      student.max += asNum(row.max_marks);
+    }
     const removed = await sql<{ n: number }>`
       select count(*)::int as n
       from daily_exam_questions deq
       join daily_exams e on e.id = deq.exam_id
       where deq.cancelled = true
+        and e.status = 'published'
         and e.exam_date between ${data.from} and ${data.to}
     `;
     const absent = await sql<{ name: string; class_name: string; username: string }>`
@@ -2914,6 +2981,7 @@ export const getReports = createServerFn({ method: "POST" })
           join daily_exams e on e.id = t.exam_id
           where t.student_user_id = p.user_id
             and t.status = 'submitted'
+            and e.status = 'published'
             and e.exam_date between ${data.from} and ${data.to}
         )
       order by p.class_name, p.full_name
@@ -2926,22 +2994,25 @@ export const getReports = createServerFn({ method: "POST" })
       left join profiles p on p.username = o.username
       order by o.username
     `;
-    const ranked = students
-      .map((s) => {
-        const attended = s.correct + s.wrong;
-        const max = s.total * settings.marksPerCorrect;
-        const marks = asNum(s.marks);
+    const ranked = [...grouped.values()]
+      .map((student) => {
+        let skipped = 0;
+        for (const examId of examIds) {
+          if (!student.exams.has(examId)) skipped += paperSize(examId, student.language);
+        }
+        const marks = student.marks;
+        const max = student.max + skipped * settings.marksPerCorrect;
         return {
-          name: s.name,
-          username: s.username,
-          className: s.class_name ?? "",
-          papers: s.papers,
-          attended,
-          correct: s.correct,
-          wrong: s.wrong,
-          missed: s.missed,
+          name: student.name,
+          username: student.username,
+          className: student.className,
+          papers: student.exams.size,
+          attended: student.correct + student.wrong,
+          correct: student.correct,
+          wrong: student.wrong,
+          missed: student.missed + skipped,
           marks: round2(marks),
-          percentage: max > 0 ? round2((marks / max) * 100) : 0,
+          percentage: max > 0 ? round2(Math.max(0, (marks / max) * 100)) : 0,
         };
       })
       .sort((a, b) => b.percentage - a.percentage || b.correct - a.correct || a.name.localeCompare(b.name));
@@ -2959,7 +3030,8 @@ export const getReports = createServerFn({ method: "POST" })
         answered: s.answered,
       })),
       questionRemoved: (removed[0]?.n ?? 0) > 0,
-      papersHeld: held[0]?.n ?? 0,
+      papersHeld: published.length,
+      rangeQuestions,
       absent: absent.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
       omitted: omitted.map((row) => ({ name: row.name, className: row.class_name ?? "", username: row.username })),
       students: ranked,

@@ -22,13 +22,16 @@ function Reports() {
   const [to, setTo] = useState(todayIst());
   const [span, setSpan] = useState(false);
   const [report, setReport] = useState<ReportBundle | null>(null);
+  const [caption, setCaption] = useState(() => formatDay(todayIst()));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const shown = useRef({ from: todayIst(), to: todayIst(), span: false });
 
-  function load(next?: { from: string; to: string }) {
-    const start = next?.from ?? (span ? from : day);
-    const end = next?.to ?? (span ? to : day);
+  function load(next?: { from: string; to: string; span?: boolean }) {
+    const range = next?.span ?? span;
+    const start = next?.from ?? (range ? from : day);
+    const end = next?.to ?? (range ? to : day);
     if (start > end) {
       setError("The first date must be on or before the last date.");
       return;
@@ -40,6 +43,8 @@ function Reports() {
     return getReports({ data: { from: start, to: end } })
       .then((bundle) => {
         if (request.current !== id) return;
+        shown.current = { from: start, to: end, span: range };
+        setCaption(start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`);
         setReport(bundle);
       })
       .catch((e: unknown) => {
@@ -57,12 +62,13 @@ function Reports() {
 
   function exportCsv() {
     if (!report) return;
+    const range = shown.current.span;
     const lines = [
-      span
+      range
         ? "No,Name,Class,Papers,Attended,Correct,Wrong,Not attended,Total marks,Percentage"
         : "No,Name,Class,Attended,Correct,Wrong,Not attended,Total marks,Percentage",
       ...rows.map((row, index) =>
-        span
+        range
           ? `${index + 1},${csv(row.name)},${csv(row.className)},${row.papers}/${report.papersHeld},${row.attended},${row.correct},${row.wrong},${row.missed},${row.marks},${row.percentage}`
           : `${index + 1},${csv(row.name)},${csv(row.className)},${row.attended},${row.correct},${row.wrong},${row.missed},${row.marks},${row.percentage}`,
       ),
@@ -71,7 +77,9 @@ function Reports() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = span ? `uss-consistency-${from}-to-${to}.csv` : `uss-marks-${day}.csv`;
+    a.download = shown.current.span
+      ? `uss-consistency-${shown.current.from}-to-${shown.current.to}.csv`
+      : `uss-marks-${shown.current.from}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -114,7 +122,7 @@ function Reports() {
             attended: 0,
             correct: 0,
             wrong: 0,
-            missed: 0,
+            missed: report?.rangeQuestions ?? 0,
             marks: 0,
             percentage: 0,
           })),
@@ -126,21 +134,28 @@ function Reports() {
       <header>
         <h1 className="text-2xl font-bold text-sky-2">USS Daily Training — Class 7</h1>
         <p className="text-sm text-muted">{span ? "Consistency report" : "Assessment Performance Report"}</p>
-        <p className="no-print mt-1 text-xs text-muted">
-          {span ? `${formatDay(from)} – ${formatDay(to)}` : formatDay(day)}
-        </p>
+        <p className="mt-1 text-sm font-semibold text-navy">{caption}</p>
         <div className="no-print mt-3 flex gap-2">
           <button
             type="button"
             className={`rounded-md px-3 py-1.5 text-sm font-semibold ${span ? "text-navy" : "bg-navy text-on-navy"}`}
-            onClick={() => setSpan(false)}
+            onClick={() => {
+              if (span) return;
+              setSpan(false);
+              void load({ from: day, to: day, span: false });
+            }}
           >
             One day
           </button>
           <button
             type="button"
             className={`rounded-md px-3 py-1.5 text-sm font-semibold ${span ? "bg-navy text-on-navy" : "text-navy"}`}
-            onClick={() => setSpan(true)}
+            onClick={() => {
+              if (!span) {
+                setSpan(true);
+                void load({ from, to, span: true });
+              }
+            }}
           >
             Date to date
           </button>
@@ -233,7 +248,12 @@ function Reports() {
           ))}
         </tbody>
       </table>
-      {report && rows.length === 0 ? <p className="mt-4 text-sm text-muted">No marks for this day.</p> : null}
+      {report && rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">{span ? "No marks in these dates." : "No marks for this day."}</p>
+      ) : null}
+      {report?.questionRemoved ? (
+        <p className="mt-3 text-sm text-muted">A removed question is not counted in these marks.</p>
+      ) : null}
       {!span && absent.length ? (
         <p className="mt-4 text-sm leading-relaxed text-ink">
           <span className="font-semibold text-navy">Not attended: </span>
