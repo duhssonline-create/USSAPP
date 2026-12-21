@@ -1,4 +1,5 @@
 import { formatDay } from "@/lib/uss/school";
+import { normalizeLatex } from "@/lib/uss/math";
 import type { AttemptResult, WrittenPaper } from "@/lib/uss/types";
 
 async function readyFont() {
@@ -521,13 +522,14 @@ function prettyFraction(num: string, den: string) {
 }
 
 function plainMath(text: string) {
-  let out = text.replace(/\$/g, "");
-  const frac = /[\\/|¥＼⧵](?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g;
+  let out = normalizeLatex(text);
+  const frac = /[\\/|¥＼⧵](?:d|t)?frac\s*\{([^{}]+)\}\{([^{}]+)\}/g;
   for (let pass = 0; pass < 6; pass += 1) {
     const next = out.replace(frac, (_all, num, den) => prettyFraction(String(num), String(den)));
     if (next === out) break;
     out = next;
   }
+  out = out.replace(/[\\/|¥＼⧵]sqrt\s*\{([^{}]+)\}/g, (_all, inner) => `√${inner}`);
   out = out.replace(/\^\{([^{}]+)\}/g, (_all, inner) => superOf(String(inner)));
   out = out.replace(/\^([0-9])/g, (_all, digit) => superOf(String(digit)));
   return out;

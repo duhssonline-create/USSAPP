@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { normalizeLatex } from "@/lib/uss/math";
 
 function readBrace(text: string, open: number): { inner: string; end: number } | null {
   if (text[open] !== "{") return null;
@@ -30,9 +31,9 @@ function pieces(text: string, key: string): ReactNode[] {
     let j = i;
     while (slashLike(text[j] ?? "")) j += 1;
     const head = text.slice(j);
-    const word = head.startsWith("dfrac{") ? "dfrac{" : head.startsWith("frac{") ? "frac{" : "";
-    if (word && j > i) {
-      const braceAt = j + word.length - 1;
+    const frac = /^(?:dfrac|tfrac|frac)\s*\{/.exec(head);
+    if (frac && j > i) {
+      const braceAt = j + frac[0].length - 1;
       const num = readBrace(text, braceAt);
       const den = num && text[num.end] === "{" ? readBrace(text, num.end) : null;
       if (num && den) {
@@ -44,6 +45,21 @@ function pieces(text: string, key: string): ReactNode[] {
           </span>,
         );
         i = den.end;
+        continue;
+      }
+    }
+    const sqrt = /^sqrt\s*\{/.exec(head);
+    if (sqrt && j > i) {
+      const body = readBrace(text, j + sqrt[0].length - 1);
+      if (body) {
+        flush();
+        out.push(
+          <span key={`${key}-r${i}`} className="mx-0.5 inline-flex items-center align-middle">
+            <span className="mr-px text-[1.05em] leading-none">√</span>
+            <span className="border-t border-current px-0.5">{pieces(body.inner, `${key}-q${i}`)}</span>
+          </span>,
+        );
+        i = body.end;
         continue;
       }
     }
@@ -70,5 +86,5 @@ function pieces(text: string, key: string): ReactNode[] {
 }
 
 export function MathText({ text }: { text: string }) {
-  return <>{pieces(text, "m")}</>;
+  return <>{pieces(normalizeLatex(text), "m")}</>;
 }
