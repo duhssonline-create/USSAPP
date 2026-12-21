@@ -8,6 +8,94 @@ import { examLanguageChoice, openAttempt, saveAnswer, setMyMedium, submitAttempt
 import { formatDay } from "@/lib/uss/school";
 import type { AttemptPaper, Medium, OptionKey } from "@/lib/uss/types";
 
+function mediumLabel(medium: Medium) {
+  return medium === "ml"
+    ? { en: "Malayalam medium", ml: "മലയാളം മീഡിയം" }
+    : { en: "English medium", ml: "ഇംഗ്ലീഷ് മീഡിയം" };
+}
+
+function StartConfirm({
+  medium,
+  language,
+  busy,
+  error,
+  onBack,
+  onStart,
+}: {
+  medium: Medium;
+  language: { nameEn: string; nameMl: string } | null;
+  busy: boolean;
+  error: string | null;
+  onBack: () => void;
+  onStart: () => void;
+}) {
+  const named = mediumLabel(medium);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onBack]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-navy/45 p-4 sm:items-center"
+      role="presentation"
+      onClick={onBack}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="start-confirm-title"
+        className="w-full max-w-md rounded-lg border border-line bg-card p-5 shadow-lg"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <p className="text-xs font-semibold tracking-[0.16em] text-sky-2 uppercase">Before you start</p>
+        <h2 id="start-confirm-title" className="mt-2 text-2xl font-semibold text-navy">
+          Confirm and start
+        </h2>
+        <p className="font-ml mt-1 text-lg text-navy">ഉറപ്പാക്കി തുടങ്ങുക</p>
+        <dl className="mt-4 space-y-3">
+          <div className="rounded-md bg-paper px-3 py-3">
+            <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Medium · മീഡിയം</dt>
+            <dd className="mt-1 text-lg font-semibold text-navy">{named.en}</dd>
+            <dd className="font-ml text-sm text-navy">{named.ml}</dd>
+          </div>
+          <div className="rounded-md bg-paper px-3 py-3">
+            <dt className="text-xs font-semibold tracking-wide text-muted uppercase">First language · ഒന്നാം ഭാഷ</dt>
+            {language ? (
+              <>
+                <dd className="mt-1 text-lg font-semibold text-navy">{language.nameEn}</dd>
+                <dd className="font-ml text-sm text-navy">{language.nameMl}</dd>
+              </>
+            ) : (
+              <>
+                <dd className="mt-1 text-lg font-semibold text-navy">Not on this paper</dd>
+                <dd className="font-ml text-sm text-navy">ഈ പേപ്പറിൽ ഒന്നാം ഭാഷ ഇല്ല</dd>
+              </>
+            )}
+          </div>
+        </dl>
+        <p className="mt-4 text-sm text-muted">After you start, the medium and first language cannot be changed.</p>
+        <p className="font-ml mt-1 text-sm text-muted">തുടങ്ങിയ ശേഷം മീഡിയവും ഒന്നാം ഭാഷയും മാറ്റാൻ കഴിയില്ല.</p>
+        {error ? (
+          <div className="mt-3">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        ) : null}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={onBack} disabled={busy}>
+            Change · മാറ്റുക
+          </Button>
+          <Button autoFocus onClick={onStart} disabled={busy}>
+            {busy ? "Starting…" : "Start exam · പരീക്ഷ തുടങ്ങുക"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const Route = createFileRoute("/exam/$examId")({ component: ExamPage });
 
 function ExamPage() {
@@ -24,6 +112,10 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
   const [paper, setPaper] = useState<AttemptPaper | null>(null);
   const [needMedium, setNeedMedium] = useState(false);
   const [mediumPick, setMediumPick] = useState<Medium | null>(null);
+  const [languagePick, setLanguagePick] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [alreadyStarted, setAlreadyStarted] = useState(false);
   const [languages, setLanguages] = useState<{ code: string; nameEn: string; nameMl: string }[] | null>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string | null>>({});
@@ -54,6 +146,8 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
         }
         if (choice.options.length > 0 && !choice.chosen) {
           setLanguages(choice.options);
+          setMediumPick(choice.medium === "ml" || choice.medium === "en" ? choice.medium : medium);
+          setAlreadyStarted(true);
           return;
         }
         return openAttempt({ data: { examId, languageCode: choice.chosen } }).then((next) => {
@@ -101,20 +195,41 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     };
   }, [paper]);
 
-  function begin(languageCode: string) {
+  function openPaper(nextMedium: Medium, languageCode: string) {
+    setBusy(true);
     setError(null);
-    openAttempt({ data: { examId, languageCode, medium: mediumPick ?? undefined } })
-      .then((next) => {
+    const load = () =>
+      openAttempt({ data: { examId, languageCode, medium: nextMedium } }).then((next) => {
         if (next.submitted) {
           void navigate({ to: "/result/$attemptId", params: { attemptId: String(next.attemptId) } });
           return;
         }
+        setConfirm(false);
         setLanguages(null);
         setPaper(next);
         setAnswers(next.answers);
         skew.current = new Date(next.serverNow).getTime() - Date.now();
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the paper."));
+      });
+    const run = alreadyStarted ? load() : setMyMedium({ data: nextMedium }).then(load);
+    run
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open the paper."))
+      .finally(() => setBusy(false));
+  }
+
+  function chooseMedium(next: Medium) {
+    setError(null);
+    setMediumPick(next);
+    if (languages && languages.length > 0) {
+      setNeedMedium(false);
+      return;
+    }
+    setConfirm(true);
+  }
+
+  function chooseLanguage(code: string) {
+    setError(null);
+    setLanguagePick(code);
+    setConfirm(true);
   }
 
   useEffect(() => {
@@ -157,90 +272,116 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
     }
   }
 
-  function chooseMedium(next: Medium) {
-    setError(null);
-    setMyMedium({ data: next })
-      .then(() => {
-        setMediumPick(next);
-        setNeedMedium(false);
-        if (languages && languages.length > 0) return;
-        return openAttempt({ data: { examId, medium: next } }).then((opened) => {
-          if (opened.submitted) {
-            void navigate({ to: "/result/$attemptId", params: { attemptId: String(opened.attemptId) } });
-            return;
-          }
-          setPaper(opened);
-          setAnswers(opened.answers);
-          skew.current = new Date(opened.serverNow).getTime() - Date.now();
-        });
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not set the medium."));
-  }
+  const pickedLanguage = languages?.find((item) => item.code === languagePick) ?? null;
+  const confirmDialog =
+    confirm && mediumPick ? (
+      <StartConfirm
+        medium={mediumPick}
+        language={languages && languages.length > 0 ? pickedLanguage : null}
+        busy={busy}
+        error={error}
+        onBack={() => setConfirm(false)}
+        onStart={() => {
+          if (languages && languages.length > 0 && !languagePick) return;
+          openPaper(mediumPick, languagePick ?? "");
+        }}
+      />
+    ) : null;
 
   if (needMedium && !paper) {
     return (
-      <div className="mx-auto max-w-lg space-y-4">
-        <div>
-          <h1 className="text-3xl font-semibold text-navy">Choose your medium</h1>
-          <p className="font-ml mt-2 text-lg text-navy">മീഡിയം തിരഞ്ഞെടുക്കുക</p>
-          <p className="mt-2 text-sm text-muted">
-            The whole paper uses this language. After you start, it cannot be changed.
-          </p>
-          <p className="font-ml mt-1 text-sm text-muted">
-            പേപ്പർ മുഴുവൻ ഈ ഭാഷയിലായിരിക്കും. തുടങ്ങിയ ശേഷം മാറ്റാൻ കഴിയില്ല.
-          </p>
+      <>
+        <div className="mx-auto max-w-lg space-y-4">
+          <div>
+            <h1 className="text-3xl font-semibold text-navy">Choose your medium</h1>
+            <p className="font-ml mt-2 text-lg text-navy">മീഡിയം തിരഞ്ഞെടുക്കുക</p>
+            <p className="mt-2 text-sm text-muted">
+              The whole paper uses this language. You will confirm it before the clock starts.
+            </p>
+            <p className="font-ml mt-1 text-sm text-muted">
+              പേപ്പർ മുഴുവൻ ഈ ഭാഷയിലായിരിക്കും. ക്ലോക്ക് തുടങ്ങുന്നതിന് മുമ്പ് ഉറപ്പാക്കാം.
+            </p>
+          </div>
+          <div className="grid gap-3">
+            <button
+              type="button"
+              onClick={() => chooseMedium("ml")}
+              className={
+                mediumPick === "ml"
+                  ? "rounded-lg border border-navy bg-sky px-4 py-5 text-left"
+                  : "rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
+              }
+            >
+              <span className="font-ml block text-xl font-semibold text-navy">മലയാളം മീഡിയം</span>
+              <span className="text-sm text-muted">Malayalam medium</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => chooseMedium("en")}
+              className={
+                mediumPick === "en"
+                  ? "rounded-lg border border-navy bg-sky px-4 py-5 text-left"
+                  : "rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
+              }
+            >
+              <span className="block text-xl font-semibold text-navy">English medium</span>
+              <span className="font-ml text-sm text-muted">ഇംഗ്ലീഷ് മീഡിയം</span>
+            </button>
+          </div>
+          {error && !confirm ? <ErrorNote>{error}</ErrorNote> : null}
         </div>
-        <div className="grid gap-3">
-          <button
-            type="button"
-            onClick={() => chooseMedium("ml")}
-            className="rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
-          >
-            <span className="font-ml block text-xl font-semibold text-navy">മലയാളം മീഡിയം</span>
-            <span className="text-sm text-muted">Malayalam medium</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => chooseMedium("en")}
-            className="rounded-lg border border-line bg-card px-4 py-5 text-left hover:border-sky-2"
-          >
-            <span className="block text-xl font-semibold text-navy">English medium</span>
-            <span className="font-ml text-sm text-muted">ഇംഗ്ലീഷ് മീഡിയം</span>
-          </button>
-        </div>
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-      </div>
+        {confirmDialog}
+      </>
     );
   }
 
   if (languages && languages.length > 0 && !paper) {
     return (
-      <div className="mx-auto max-w-lg space-y-4">
-        <div>
-          <h1 className="text-3xl font-semibold text-navy">Choose your language</h1>
-          <p className="font-ml mt-2 text-lg text-navy">നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക</p>
-          <p className="mt-2 text-sm text-muted">
-            Only the language you choose is on your paper. The other optional languages are not marked.
-          </p>
-          <p className="font-ml mt-1 text-sm text-muted">
-            തിരഞ്ഞെടുത്ത ഭാഷയിലെ ചോദ്യങ്ങൾ മാത്രമേ വരികയുള്ളൂ. മറ്റ് ഓപ്ഷണൽ ഭാഷകൾ മാർക്കിൽ വരില്ല.
-          </p>
-        </div>
-        <div className="grid gap-3">
-          {languages.map((language) => (
+      <>
+        <div className="mx-auto max-w-lg space-y-4">
+          <div>
+            <h1 className="text-3xl font-semibold text-navy">Choose your first language</h1>
+            <p className="font-ml mt-2 text-lg text-navy">ഒന്നാം ഭാഷ തിരഞ്ഞെടുക്കുക</p>
+            <p className="mt-2 text-sm text-muted">
+              Only the language you choose is on your paper. The other optional languages are not marked.
+            </p>
+            <p className="font-ml mt-1 text-sm text-muted">
+              തിരഞ്ഞെടുത്ത ഭാഷയിലെ ചോദ്യങ്ങൾ മാത്രമേ വരികയുള്ളൂ. മറ്റ് ഓപ്ഷണൽ ഭാഷകൾ മാർക്കിൽ വരില്ല.
+            </p>
+          </div>
+          <div className="grid gap-3">
+            {languages.map((language) => (
+              <button
+                key={language.code}
+                type="button"
+                onClick={() => chooseLanguage(language.code)}
+                className={
+                  languagePick === language.code
+                    ? "rounded-lg border border-navy bg-sky px-4 py-4 text-left"
+                    : "rounded-lg border border-line bg-card px-4 py-4 text-left hover:border-sky-2"
+                }
+              >
+                <span className="block text-lg font-semibold text-navy">{language.nameEn}</span>
+                <span className="font-ml text-sm text-muted">{language.nameMl}</span>
+              </button>
+            ))}
+          </div>
+          {!alreadyStarted ? (
             <button
-              key={language.code}
               type="button"
-              onClick={() => begin(language.code)}
-              className="rounded-lg border border-line bg-card px-4 py-4 text-left hover:border-sky-2"
+              className="text-sm font-semibold text-navy underline"
+              onClick={() => {
+                setConfirm(false);
+                setNeedMedium(true);
+              }}
             >
-              <span className="block text-lg font-semibold text-navy">{language.nameEn}</span>
-              <span className="font-ml text-sm text-muted">{language.nameMl}</span>
+              Change medium · മീഡിയം മാറ്റുക
             </button>
-          ))}
+          ) : null}
+          {error && !confirm ? <ErrorNote>{error}</ErrorNote> : null}
         </div>
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-      </div>
+        {confirmDialog}
+      </>
     );
   }
 
@@ -344,9 +485,9 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
             Question {question.number} of {paper.questions.length}
           </p>
           <div
-            lang={question.rtl ? "ar" : medium}
+            lang={question.rtl ? "ar" : paper.medium}
             dir={question.rtl ? "rtl" : "ltr"}
-            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-start" : medium === "ml" ? "font-ml" : ""}`}
+            className={`mt-3 text-lg leading-relaxed whitespace-pre-line text-ink ${question.rtl ? "font-ar text-start" : paper.medium === "ml" ? "font-ml" : ""}`}
           >
             <MathText text={question.prompt || "This question has no text yet."} />
           </div>
@@ -369,7 +510,7 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-navy text-sm font-semibold text-on-navy">
                     {option.key}
                   </span>
-                  <span lang={question.rtl ? "ar" : medium} className={`min-w-0 flex-1 pt-1 text-start text-base whitespace-pre-line ${question.rtl ? "font-ar" : medium === "ml" ? "font-ml" : ""}`}>
+                  <span lang={question.rtl ? "ar" : paper.medium} className={`min-w-0 flex-1 pt-1 text-start text-base whitespace-pre-line ${question.rtl ? "font-ar" : paper.medium === "ml" ? "font-ml" : ""}`}>
                     <MathText text={option.text} />
                   </span>
                 </button>

@@ -2283,13 +2283,15 @@ export const examLanguageChoice = createServerFn({ method: "POST" })
       group by s.id, s.code, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order, s.code
     `;
-    const attempt = await sql<{ id: number; language_code: string; status: string }>`
-      select id, language_code, status from student_exam_attempts
+    const attempt = await sql<{ id: number; language_code: string; status: string; medium: string }>`
+      select id, language_code, status, medium from student_exam_attempts
       where exam_id = ${data} and student_user_id = ${me.user_id}
     `;
+    const storedMedium = attempt[0]?.medium === "ml" || attempt[0]?.medium === "en" ? attempt[0].medium : "";
     return {
       attemptId: attempt[0]?.id ?? null,
       chosen: attempt[0]?.language_code ?? "",
+      medium: storedMedium,
       submitted: attempt[0]?.status === "submitted",
       started: attempt[0]?.status === "in_progress",
       options: languages.map((row) => ({ code: row.code, nameEn: row.name_en, nameMl: row.name_ml })),
