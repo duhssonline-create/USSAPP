@@ -36,7 +36,9 @@ export function normalizeLatex(text: string): string {
   out = out.replace(cmd("(?:left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr)\\."), "");
   out = out.replace(cmd("left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr|big|Big|bigg|Bigg"), "");
   for (const [name, glyph] of SYMBOLS) out = out.replace(cmd(name), glyph);
-  out = out.replace(new RegExp(`${SLASH}[,;:!]|${SLASH} `, "g"), " ");
-  out = out.replace(new RegExp(`${SLASH}%`, "g"), "%");
+  // LaTeX spacing only. A real "/" or "|" in a question, such as "ഗ്ലോബിലെ / ഭൂപടത്തിലെ", must stay.
+  const back = "(?:\\\\|¥|＼|⧵)";
+  out = out.replace(new RegExp(`${back}[,;:!]|${back} `, "g"), " ");
+  out = out.replace(new RegExp(`${back}%`, "g"), "%");
   return out;
 }
