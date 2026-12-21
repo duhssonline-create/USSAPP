@@ -1,4 +1,4 @@
-import { formatDay } from "@/lib/uss/school";
+import { formatDay, formatWhen } from "@/lib/uss/school";
 import type { AttemptResult, WrittenPaper } from "@/lib/uss/types";
 
 async function readyFont() {
@@ -119,11 +119,17 @@ export async function downloadCertificate(result: AttemptResult) {
   ctx.font = '400 26px "Source Sans 3", sans-serif';
   ctx.fillText(formatDay(result.examDate), 900, nameBottom + 176);
 
-  const cards = [
-    ["Marks", `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`],
-    ["Percentage", `${trimMark(result.percentage)}%`],
-    ["Correct", `${result.correct} of ${result.total}`],
-  ];
+  const cards = result.reveal
+    ? [
+        ["Total marks", `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`],
+        ["Percentage", `${trimMark(result.percentage)}%`],
+        ["Correct", `${result.correct} of ${result.total}`],
+      ]
+    : [
+        ["Total marks", `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`],
+        ["Percentage", `${trimMark(result.percentage)}%`],
+        ["Answer key", "Not published"],
+      ];
   cards.forEach((card, i) => {
     const x = 390 + i * 360;
     const y = 980;
@@ -140,8 +146,20 @@ export async function downloadCertificate(result: AttemptResult) {
     ctx.fillText(card[1], x + 150, y + 96);
   });
 
+  if (!result.reveal) {
+    ctx.fillStyle = "#5c6d82";
+    ctx.font = '400 22px "Source Sans 3", "Noto Sans Malayalam", sans-serif';
+    ctx.fillText(
+      result.answersAt
+        ? `Answer key opens ${formatWhen(result.answersAt)} IST`
+        : "Answer key is not published yet",
+      900,
+      1160,
+    );
+  }
+
   const bytes = await jpegOf(canvas);
-  downloadBlob(new Blob([bytes], { type: "image/jpeg" }), `uss-certificate-${filePart(result.studentName)}.jpg`);
+  downloadBlob(new Blob([bytes as BlobPart], { type: "image/jpeg" }), `uss-certificate-${filePart(result.studentName)}.jpg`);
 }
 
 function trimMark(value: number) {
@@ -310,6 +328,9 @@ function pdfFromJpegs(pages: { data: Uint8Array; w: number; h: number }[]) {
 }
 
 export async function downloadAnswerPdf(result: AttemptResult) {
+  if (!result.reveal || result.questions.length === 0) {
+    throw new Error("The answer key is not published yet.");
+  }
   await readyFont();
   const pages = drawAnswers(result);
   const images = [];

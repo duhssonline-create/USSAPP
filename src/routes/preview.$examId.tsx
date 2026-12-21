@@ -14,7 +14,13 @@ function PreviewPage() {
   const { examId } = Route.useParams();
   return (
     <Shell allow={["ADMIN", "TEACHER"]}>
-      {({ profile }) => <Checker examId={Number(examId)} role={profile.role} medium={profile.medium} />}
+      {({ profile }) => (
+        <Checker
+          examId={Number(examId)}
+          role={profile.role === "TEACHER" ? "TEACHER" : "ADMIN"}
+          medium={profile.medium}
+        />
+      )}
     </Shell>
   );
 }

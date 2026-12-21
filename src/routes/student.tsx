@@ -28,6 +28,19 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load today."));
   }, []);
 
+  useEffect(() => {
+    if (!home) return;
+    const waits = home.cards
+      .filter((card) => card.attemptStatus === "submitted" && card.answersAt && !card.answersOpen)
+      .map((card) => new Date(card.answersAt!).getTime() - Date.now() + 800)
+      .filter((wait) => wait > 0);
+    if (!waits.length) return;
+    const id = window.setTimeout(() => {
+      getStudentHome().then(setHome).catch(() => undefined);
+    }, Math.min(...waits, 2_140_000_000));
+    return () => window.clearTimeout(id);
+  }, [home]);
+
   async function saveFile(attemptId: number, kind: "certificate" | "answers") {
     setBusy(`${kind}-${attemptId}`);
     setError(null);
@@ -61,7 +74,16 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Stat label="Papers" value={String(home.stats.exams)} />
             <Stat label="Average" value={`${home.stats.average}%`} />
-            <Stat label="Accuracy" value={home.stats.answered ? `${Math.round((home.stats.correct / home.stats.answered) * 100)}%` : "—"} />
+            <Stat
+              label="Accuracy"
+              value={
+                home.stats.answered
+                  ? `${Math.round((home.stats.correct / home.stats.answered) * 100)}%`
+                  : home.stats.exams
+                    ? "Hidden"
+                    : "—"
+              }
+            />
           </div>
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-navy">Open now</h2>
@@ -91,14 +113,28 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
               <article key={card.id} className="rounded-lg border border-line bg-card p-4">
                 <p className="text-xs font-semibold text-sky-2 uppercase">{formatDay(card.examDate)}</p>
                 <h3 className="text-xl font-semibold text-navy">{card.title}</h3>
-                <p className="mt-1 text-sm text-muted">Submitted{card.percentage == null ? "" : ` · ${card.percentage}%`}</p>
+                <p className="mt-2 text-sm text-navy">
+                  Total marks: {card.marks == null ? "—" : `${card.marks}/${card.maxMarks}`}
+                </p>
+                <p className="mt-1 text-sm text-muted">
+                  Answer key status: {card.answersOpen ? "Published" : "Not published yet"}
+                </p>
+                <p className="font-ml text-sm text-muted">
+                  {card.answersOpen ? "ഉത്തരം പ്രസിദ്ധീകരിച്ചു" : "ഉത്തരം ഇതുവരെ പ്രസിദ്ധീകരിച്ചിട്ടില്ല"}
+                </p>
+                <p className="mt-1 text-sm text-muted">
+                  Answer key publishing date & time:{" "}
+                  {card.answersAt ? formatWhen(card.answersAt) : "Not set"}
+                </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button disabled={busy !== null} onClick={() => void saveFile(card.attemptId!, "certificate")}>
                     {busy === `certificate-${card.attemptId}` ? "Preparing…" : "Certificate"}
                   </Button>
-                  <Button variant="secondary" disabled={busy !== null} onClick={() => void saveFile(card.attemptId!, "answers")}>
-                    {busy === `answers-${card.attemptId}` ? "Preparing…" : "Correct answers"}
-                  </Button>
+                  {card.answersOpen ? (
+                    <Button variant="secondary" disabled={busy !== null} onClick={() => void saveFile(card.attemptId!, "answers")}>
+                      {busy === `answers-${card.attemptId}` ? "Preparing…" : "Correct answers"}
+                    </Button>
+                  ) : null}
                 </div>
               </article>
             ))}
@@ -126,7 +162,15 @@ function StudentDesk({ mediumLabel }: { mediumLabel: string }) {
               >
                 <span>
                   <span className="block font-semibold text-navy">{card.title}</span>
-                  <span className="text-sm text-muted">{formatDay(card.examDate)}</span>
+                  <span className="text-sm text-muted">
+                    {formatDay(card.examDate)}
+                    {card.marks == null ? "" : ` · ${card.marks}/${card.maxMarks}`}
+                    {card.answersOpen
+                      ? " · answer key published"
+                      : card.answersAt
+                        ? ` · answer key ${formatWhen(card.answersAt)}`
+                        : " · answer key not published"}
+                  </span>
                 </span>
                 <Badge tone="sky">{card.percentage == null ? "Done" : `${card.percentage}%`}</Badge>
               </Link>

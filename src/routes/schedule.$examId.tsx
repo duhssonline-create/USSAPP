@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { Button, ErrorNote, Field, PageIntro, SelectInput, TextInput } from "@/components/ui";
 import { cancelExamQuestion, clearExamAttempts, getExam, getSettings, listQuestions, saveExam } from "@/lib/uss/api";
 import { formatDay, isoToIstLocal, todayIst } from "@/lib/uss/school";
-import type { ExamStatus, QuestionListItem, RevealMode } from "@/lib/uss/types";
+import type { ExamStatus, QuestionListItem } from "@/lib/uss/types";
 
 export const Route = createFileRoute("/schedule/$examId")({ component: ExamEditorPage });
 
@@ -72,7 +72,7 @@ function ExamEditor({ examId }: { examId: string }) {
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
   const [status, setStatus] = useState<ExamStatus>("draft");
-  const [reveal, setReveal] = useState<RevealMode>("after_window");
+  const [answersAt, setAnswersAt] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [cancelled, setCancelled] = useState<string[]>([]);
   const [bank, setBank] = useState<QuestionListItem[]>([]);
@@ -99,7 +99,7 @@ function ExamEditor({ examId }: { examId: string }) {
         setStartsAt(isoToIstLocal(exam.startsAt));
         setEndsAt(isoToIstLocal(exam.endsAt));
         setStatus(exam.status);
-        setReveal(exam.reveal);
+        setAnswersAt(isoToIstLocal(exam.answersAt));
         setPicked(exam.questionIds);
         setCancelled(exam.questions.filter((question) => question.cancelled).map((question) => question.id));
         setAttemptCount(exam.attemptCount);
@@ -140,7 +140,7 @@ function ExamEditor({ examId }: { examId: string }) {
       .finally(() => setBusy(false));
   }
 
-  async function save() {
+  async function save(nextAnswers = answersAt) {
     setBusy(true);
     setError(null);
     try {
@@ -153,7 +153,8 @@ function ExamEditor({ examId }: { examId: string }) {
           startsAt: startsAt || null,
           endsAt: endsAt || null,
           status,
-          reveal,
+          reveal: "never",
+          answersAt: nextAnswers || null,
           questionIds: picked,
         },
       });
@@ -192,13 +193,32 @@ function ExamEditor({ examId }: { examId: string }) {
         <Field label="Closes">
           <TextInput type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
         </Field>
-        <Field label="Show correct answers">
-          <SelectInput value={reveal} onChange={(e) => setReveal(e.target.value as RevealMode)}>
-            <option value="after_window">After the window closes</option>
-            <option value="after_submit">As soon as the student submits</option>
-            <option value="never">Never</option>
-          </SelectInput>
+        <Field label="Answer key" hint="Students see only their marks until this time. Leave blank to keep the key hidden.">
+          <TextInput type="datetime-local" value={answersAt} onChange={(e) => setAnswersAt(e.target.value)} />
         </Field>
+        <div className="flex flex-wrap items-end gap-2">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              const now = isoToIstLocal(new Date().toISOString());
+              setAnswersAt(now);
+              void save(now);
+            }}
+          >
+            Publish answers now
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={busy || !answersAt}
+            onClick={() => {
+              setAnswersAt("");
+              void save("");
+            }}
+          >
+            Hide answers
+          </Button>
+        </div>
       </div>
       <section className="rounded-lg border border-line bg-card p-4">
         <h2 className="font-semibold text-navy">On this paper ({picked.length})</h2>

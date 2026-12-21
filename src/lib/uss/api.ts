@@ -585,16 +585,10 @@ function examPhase(
   return "open";
 }
 
-function canReveal(
-  reveal: RevealMode,
-  endsAt: string | null,
-  submitted: boolean,
-  now: Date,
-): boolean {
-  if (!submitted || reveal === "never") return false;
-  if (reveal === "after_submit") return true;
-  if (!endsAt) return true;
-  return now.getTime() >= new Date(endsAt).getTime();
+function answersAreOpen(answersAt: unknown, now: Date): boolean {
+  const at = asIso(answersAt);
+  if (!at) return false;
+  return now.getTime() >= new Date(at).getTime();
 }
 
 type ExamClock = {
@@ -606,11 +600,12 @@ type ExamClock = {
   ends_at: unknown;
   status: ExamStatus;
   reveal: RevealMode;
+  answers_at: unknown;
 };
 
 async function loadExam(sql: Sql, examId: number): Promise<ExamClock | null> {
   const rows = await sql<ExamClock>`
-    select id, exam_date::text as exam_date, title, duration_minutes, starts_at, ends_at, status, reveal
+    select id, exam_date::text as exam_date, title, duration_minutes, starts_at, ends_at, status, reveal, answers_at
     from daily_exams where id = ${examId}
   `;
   return rows[0] ?? null;
@@ -1582,6 +1577,7 @@ function mapExam(row: {
   ends_at: unknown;
   status: ExamStatus;
   reveal: RevealMode;
+  answers_at: unknown;
   question_count: number;
   attempt_count: number;
 }): ExamSummary {
@@ -1595,6 +1591,7 @@ function mapExam(row: {
     endsAt: asIso(row.ends_at),
     status: row.status,
     reveal: row.reveal,
+    answersAt: asIso(row.answers_at),
     questionCount: row.question_count,
     attemptCount: row.attempt_count,
   };
@@ -1615,11 +1612,12 @@ export const listExams = createServerFn({ method: "GET" })
       ends_at: unknown;
       status: ExamStatus;
       reveal: RevealMode;
+      answers_at: unknown;
       question_count: number;
       attempt_count: number;
     }>`
       select e.id, e.exam_date::text as exam_date, e.title, e.class_name, e.duration_minutes,
-             e.starts_at, e.ends_at, e.status, e.reveal,
+             e.starts_at, e.ends_at, e.status, e.reveal, e.answers_at,
              (select count(*)::int from daily_exam_questions q where q.exam_id = e.id) as question_count,
              (select count(*)::int from student_exam_attempts t
                where t.exam_id = e.id
@@ -1803,11 +1801,12 @@ export const getExam = createServerFn({ method: "POST" })
       ends_at: unknown;
       status: ExamStatus;
       reveal: RevealMode;
+      answers_at: unknown;
       question_count: number;
       attempt_count: number;
     }>`
       select e.id, e.exam_date::text as exam_date, e.title, e.class_name, e.duration_minutes,
-             e.starts_at, e.ends_at, e.status, e.reveal,
+             e.starts_at, e.ends_at, e.status, e.reveal, e.answers_at,
              (select count(*)::int from daily_exam_questions q where q.exam_id = e.id) as question_count,
              (select count(*)::int from student_exam_attempts t
                where t.exam_id = e.id
@@ -1902,6 +1901,7 @@ function parseExamInput(raw: ExamInput): ExamInput {
     endsAt,
     status,
     reveal,
+    answersAt: raw.answersAt ? istLocalToIso(raw.answersAt) : null,
     questionIds,
   };
 }
@@ -1961,6 +1961,7 @@ export const saveExam = createServerFn({ method: "POST" })
           ends_at = ${data.endsAt},
           status = ${data.status},
           reveal = ${data.reveal},
+          answers_at = ${data.answersAt},
           updated_at = now()
         where id = ${data.id}
       `;
@@ -1970,10 +1971,10 @@ export const saveExam = createServerFn({ method: "POST" })
     }
     const rows = await sql<{ id: number }>`
       insert into daily_exams (
-        exam_date, title, duration_minutes, starts_at, ends_at, status, reveal, created_by
+        exam_date, title, duration_minutes, starts_at, ends_at, status, reveal, answers_at, created_by
       ) values (
         ${data.examDate}, ${data.title}, ${data.durationMinutes}, ${data.startsAt}, ${data.endsAt},
-        ${data.status}, ${data.reveal}, ${me.user_id}
+        ${data.status}, ${data.reveal}, ${data.answersAt}, ${me.user_id}
       )
       returning id
     `;
@@ -2092,11 +2093,15 @@ export const getStudentHome = createServerFn({ method: "GET" })
       attempt_id: number | null;
       attempt_status: "in_progress" | "submitted" | null;
       percentage: unknown;
+      marks: unknown;
+      max_marks: unknown;
       status: string;
+      answers_at: unknown;
       reopen_until: unknown;
     }>`
       select e.id, e.exam_date::text as exam_date, e.title, e.duration_minutes, e.starts_at, e.ends_at,
-             e.status, t.id as attempt_id, t.status as attempt_status, r.percentage, er.until as reopen_until
+             e.status, e.answers_at, t.id as attempt_id, t.status as attempt_status,
+             r.percentage, r.marks, r.max_marks, er.until as reopen_until
       from daily_exams e
       left join student_exam_attempts t
         on t.exam_id = e.id and t.student_user_id = ${me.user_id}
@@ -2118,10 +2123,16 @@ export const getStudentHome = createServerFn({ method: "GET" })
     `;
     const statsRow = await sql<{ exams: number; average: unknown; correct: unknown; answered: unknown }>`
       select count(*)::int as exams,
-             coalesce(avg(percentage), 0) as average,
-             coalesce(sum(correct_count), 0) as correct,
-             coalesce(sum(correct_count + incorrect_count + unanswered_count), 0) as answered
-      from results where student_user_id = ${me.user_id}
+             coalesce(avg(r.percentage), 0) as average,
+             coalesce(sum(r.correct_count) filter (
+               where e.answers_at is not null and e.answers_at <= now()
+             ), 0) as correct,
+             coalesce(sum(r.correct_count + r.incorrect_count + r.unanswered_count) filter (
+               where e.answers_at is not null and e.answers_at <= now()
+             ), 0) as answered
+      from results r
+      join daily_exams e on e.id = r.exam_id
+      where r.student_user_id = ${me.user_id}
     `;
     let leaderboard: StudentHome["leaderboard"] = null;
     let myRank: number | null = null;
@@ -2146,6 +2157,10 @@ export const getStudentHome = createServerFn({ method: "GET" })
           attemptId: e.attempt_id,
           attemptStatus: e.attempt_status,
           percentage: e.percentage == null ? null : round2(asNum(e.percentage)),
+          marks: e.marks == null ? null : round2(asNum(e.marks)),
+          maxMarks: e.max_marks == null ? null : round2(asNum(e.max_marks)),
+          answersAt: asIso(e.answers_at),
+          answersOpen: answersAreOpen(e.answers_at, now),
         };
       }),
       stats: {
@@ -2268,11 +2283,12 @@ export const examLanguageChoice = createServerFn({ method: "POST" })
       group by s.id, s.code, s.name_en, s.name_ml, s.sort_order
       order by s.sort_order, s.code
     `;
-    const attempt = await sql<{ language_code: string; status: string }>`
-      select language_code, status from student_exam_attempts
+    const attempt = await sql<{ id: number; language_code: string; status: string }>`
+      select id, language_code, status from student_exam_attempts
       where exam_id = ${data} and student_user_id = ${me.user_id}
     `;
     return {
+      attemptId: attempt[0]?.id ?? null,
       chosen: attempt[0]?.language_code ?? "",
       submitted: attempt[0]?.status === "submitted",
       started: attempt[0]?.status === "in_progress",
@@ -2581,8 +2597,12 @@ export const getResult = createServerFn({ method: "POST" })
       order by s.sort_order
     `;
     const now = new Date();
-    const reveal =
-      data.withAnswers || canReveal(exam.reveal, asIso(exam.ends_at), true, now);
+    const answersAt = asIso(exam.answers_at);
+    const open = answersAreOpen(exam.answers_at, now);
+    if (me.role === "STUDENT" && data.withAnswers && !open) {
+      throw new Error("The answer key is not published yet.");
+    }
+    const reveal = me.role === "ADMIN" || open;
     const settings = await readSettings(sql);
     const showRank = settings.leaderboardEnabled && me.role !== "STUDENT";
     const questions = await sql<{
@@ -2641,41 +2661,46 @@ export const getResult = createServerFn({ method: "POST" })
       studentName: student[0]?.full_name ?? "Student",
       submittedAt: asIso(row.submitted_at),
       autoSubmitted: row.auto_submitted,
-      correct: scored?.correct_count ?? 0,
-      incorrect: scored?.incorrect_count ?? 0,
-      unanswered: scored?.unanswered_count ?? 0,
+      correct: reveal ? (scored?.correct_count ?? 0) : 0,
+      incorrect: reveal ? (scored?.incorrect_count ?? 0) : 0,
+      unanswered: reveal ? (scored?.unanswered_count ?? 0) : 0,
       total: scored?.total_count ?? questions.length,
       marks: round2(asNum(scored?.marks)),
       maxMarks: round2(asNum(scored?.max_marks)),
       percentage: round2(asNum(scored?.percentage)),
       rank: showRank ? (scored?.rank ?? null) : null,
       cohort: showRank ? (scored?.cohort ?? null) : null,
-      bySubject: subjects.map((s) => ({
-        nameEn: s.name_en,
-        nameMl: s.name_ml,
-        correct: s.correct,
-        total: s.total,
-      })),
+      bySubject: reveal
+        ? subjects.map((s) => ({
+            nameEn: s.name_en,
+            nameMl: s.name_ml,
+            correct: s.correct,
+            total: s.total,
+          }))
+        : [],
       reveal,
-      questions: questions.map((q, index) => ({
-        id: q.id,
-        number: index + 1,
-        prompt: (q.prompt || q.fallback).trim(),
-        hasImage: Boolean(q.has_image),
-        rtl: isRtlSubject(q.subject_code, q.subject_name),
-        selected: q.selected_option,
-        correctOption: reveal && !q.cancelled ? q.correct_option : null,
-        isCorrect: reveal && !q.cancelled ? q.selected_option != null && q.selected_option === q.correct_option : null,
-        explanation: reveal && !q.cancelled ? (q.explanation || q.explanation_fallback || "").trim() || null : null,
-        counted: !q.cancelled,
-        options: optionRows
-          .filter((o) => o.question_id === q.id)
-          .slice(0, q.option_count)
-          .map((o) => ({
-            key: o.option_key,
-            text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
-          })),
-      })),
+      answersAt,
+      questions: reveal
+        ? questions.map((q, index) => ({
+            id: q.id,
+            number: index + 1,
+            prompt: (q.prompt || q.fallback).trim(),
+            hasImage: Boolean(q.has_image),
+            rtl: isRtlSubject(q.subject_code, q.subject_name),
+            selected: q.selected_option,
+            correctOption: !q.cancelled ? q.correct_option : null,
+            isCorrect: !q.cancelled ? q.selected_option != null && q.selected_option === q.correct_option : null,
+            explanation: !q.cancelled ? (q.explanation || q.explanation_fallback || "").trim() || null : null,
+            counted: !q.cancelled,
+            options: optionRows
+              .filter((o) => o.question_id === q.id)
+              .slice(0, q.option_count)
+              .map((o) => ({
+                key: o.option_key,
+                text: (locale === "ml" ? o.text_ml || o.text_en : o.text_en || o.text_ml).trim(),
+              })),
+          }))
+        : [],
     };
   });
 

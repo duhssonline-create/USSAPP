@@ -45,7 +45,7 @@ function Checker({ subjects, schoolName }: { subjects: SubjectRef[]; schoolName:
     setSaving(true);
     setError(null);
     try {
-      const questions = [];
+      const questions: { row: CheckQuestion; image: string | null; number: number }[] = [];
       for (let index = 0; index < rows.length; index += 1) {
         const row = rows[index];
         let image: string | null = null;

@@ -126,6 +126,7 @@ export type ExamSummary = {
   endsAt: string | null;
   status: ExamStatus;
   reveal: RevealMode;
+  answersAt: string | null;
   questionCount: number;
   attemptCount: number;
 };
@@ -193,6 +194,7 @@ export type ExamInput = {
   endsAt: string | null;
   status: ExamStatus;
   reveal: RevealMode;
+  answersAt: string | null;
   questionIds: string[];
 };
 
@@ -207,6 +209,10 @@ export type StudentExamCard = {
   attemptId: number | null;
   attemptStatus: "in_progress" | "submitted" | null;
   percentage: number | null;
+  marks: number | null;
+  maxMarks: number | null;
+  answersAt: string | null;
+  answersOpen: boolean;
 };
 
 export type StudentHome = {
@@ -271,6 +277,7 @@ export type AttemptResult = {
   cohort: number | null;
   bySubject: { nameEn: string; nameMl: string; correct: number; total: number }[];
   reveal: boolean;
+  answersAt: string | null;
   questions: ResultQuestion[];
 };
 

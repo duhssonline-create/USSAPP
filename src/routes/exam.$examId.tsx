@@ -40,7 +40,11 @@ function Paper({ examId, medium }: { examId: number; medium: Medium }) {
       .then((choice) => {
         if (cancel) return;
         if (choice.submitted) {
-          setError("You have already submitted this examination.");
+          if (choice.attemptId) {
+            void navigate({ to: "/result/$attemptId", params: { attemptId: String(choice.attemptId) } });
+          } else {
+            setError("You have already submitted this examination.");
+          }
           return;
         }
         if (!choice.started) {

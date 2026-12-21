@@ -87,6 +87,9 @@ function Schedule() {
                   {row.questionCount} questions · {row.durationMinutes} min · {row.attemptCount} attempts
                   {row.startsAt ? ` · ${formatWhen(row.startsAt)}` : ""}
                   {row.endsAt ? ` to ${formatWhen(row.endsAt)}` : ""}
+                  {row.answersAt
+                    ? ` · Answer key ${new Date(row.answersAt).getTime() <= Date.now() ? "published" : formatWhen(row.answersAt)}`
+                    : " · Answer key hidden"}
                 </p>
               </Link>
               <div className="flex flex-wrap items-center gap-2">

@@ -22,12 +22,29 @@ function ResultPage() {
 function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    let cancel = false;
     getResult({ data: { attemptId } })
-      .then(setResult)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load the result."));
-  }, [attemptId]);
+      .then((row) => {
+        if (!cancel) setResult(row);
+      })
+      .catch((e: unknown) => {
+        if (!cancel) setError(e instanceof Error ? e.message : "Could not load the result.");
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [attemptId, tick]);
+
+  useEffect(() => {
+    if (!result || result.reveal || !result.answersAt) return;
+    const wait = new Date(result.answersAt).getTime() - Date.now() + 800;
+    const delay = wait > 0 ? Math.min(wait, 2_140_000_000) : 60_000;
+    const id = window.setTimeout(() => setTick((n) => n + 1), delay);
+    return () => window.clearTimeout(id);
+  }, [result]);
 
   if (error) return <p className="text-sm text-bad">{error}</p>;
   if (!result) return <div className="h-64 animate-pulse rounded-lg bg-card" />;
@@ -48,14 +65,58 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           Back
         </Link>
       </div>
-      <div className={`grid grid-cols-2 gap-3 ${role === "STUDENT" ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
-        <Stat label="Marks" value={`${result.marks}/${result.maxMarks}`} />
-        <Stat label="Percentage" value={`${result.percentage}%`} />
-        <Stat label="Correct" value={String(result.correct)} />
-        {role === "STUDENT" ? null : (
-          <Stat label="Rank" value={result.rank ? `${result.rank}/${result.cohort}` : "—"} />
-        )}
-      </div>
+      {result.reveal ? (
+        <div className={`grid grid-cols-2 gap-3 ${role === "STUDENT" ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+          <Stat label="Total marks" value={`${result.marks}/${result.maxMarks}`} />
+          <Stat label="Percentage" value={`${result.percentage}%`} />
+          <Stat label="Correct" value={String(result.correct)} />
+          {role === "STUDENT" ? null : (
+            <Stat label="Rank" value={result.rank ? `${result.rank}/${result.cohort}` : "—"} />
+          )}
+        </div>
+      ) : null}
+      {!result.reveal ? (
+        <section className="rounded-lg border border-line bg-card p-5">
+          <dl className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <dt className="text-sm font-semibold tracking-[0.14em] text-sky-2 uppercase">Total marks</dt>
+              <dd className="mt-1 text-3xl font-semibold text-navy">
+                {result.marks}/{result.maxMarks}
+              </dd>
+              <dd className="font-ml mt-1 text-sm text-muted">ആകെ മാർക്ക് · {result.percentage}%</dd>
+            </div>
+            <div>
+              <dt className="text-sm font-semibold tracking-[0.14em] text-sky-2 uppercase">Answer key status</dt>
+              <dd className="mt-1 text-2xl font-semibold text-navy">Not published yet</dd>
+              <dd className="font-ml mt-1 text-sm text-muted">ഉത്തരം ഇതുവരെ പ്രസിദ്ധീകരിച്ചിട്ടില്ല</dd>
+            </div>
+            <div>
+              <dt className="text-sm font-semibold tracking-[0.14em] text-sky-2 uppercase">Answer key publishing date & time</dt>
+              <dd className="mt-1 text-2xl font-semibold text-navy">
+                {result.answersAt ? formatWhen(result.answersAt) : "Not set"}
+              </dd>
+              <dd className="font-ml mt-1 text-sm text-muted">
+                {result.answersAt
+                  ? `ശരിയായ ഉത്തരങ്ങൾ ${formatWhen(result.answersAt)} ന് ലഭ്യമാകും.`
+                  : "അഡ്മിൻ ഇതുവരെ സമയം നിശ്ചയിച്ചിട്ടില്ല."}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-4 text-sm text-muted">
+            Correct answers stay hidden until this time. They open on their own. You do not need to submit again.
+          </p>
+        </section>
+      ) : (
+        <>
+          {role === "ADMIN" ? (
+            <p className="rounded-md border border-line bg-card px-4 py-3 text-sm text-navy">
+              {result.answersAt && new Date(result.answersAt).getTime() <= Date.now()
+                ? "Students can see this answer key."
+                : result.answersAt
+                  ? `Students cannot see this answer key until ${formatWhen(result.answersAt)}.`
+                  : "Students cannot see this answer key. Set a publishing time on the paper."}
+            </p>
+          ) : null}
       <div className="grid grid-cols-3 gap-3 text-center text-sm">
         <p className="rounded-md bg-card px-2 py-3 text-bad">Incorrect {result.incorrect}</p>
         <p className="rounded-md bg-card px-2 py-3 text-warn">Unanswered {result.unanswered}</p>
@@ -126,6 +187,8 @@ function ResultBody({ attemptId, role }: { attemptId: number; role: Role }) {
           </article>
         ))}
       </section>
+        </>
+      )}
     </div>
   );
 }
