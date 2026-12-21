@@ -1,7 +1,9 @@
-import { formatDay, formatWhen } from "@/lib/uss/school";
+import { formatDay } from "@/lib/uss/school";
 import type { AttemptResult, WrittenPaper } from "@/lib/uss/types";
 
 async function readyFont() {
+  await document.fonts.load('700 72px Cinzel');
+  await document.fonts.load('700 96px "Cormorant Garamond"');
   await document.fonts.load('700 72px "Noto Sans Malayalam"');
   await document.fonts.load('600 36px "Source Sans 3"');
   await document.fonts.load('700 28px "Noto Naskh Arabic"');
@@ -59,148 +61,307 @@ function jpegOf(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 
 export async function downloadCertificate(result: AttemptResult) {
   await readyFont();
+  const width = 3508;
+  const height = 2480;
   const canvas = document.createElement("canvas");
-  canvas.width = 1800;
-  canvas.height = 1270;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not make the certificate.");
   const navy = "#0e2a4a";
-  const gold = "#b8952c";
-  const ink = "#1c2b42";
+  const gold = "#c4a35a";
+  const purple = "#3d2468";
+  const teal = "#1f6f78";
+  const ink = "#3e4e63";
 
-  ctx.fillStyle = "#fbf6ec";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const wash = ctx.createLinearGradient(0, 0, 0, height);
+  wash.addColorStop(0, "#fffaf1");
+  wash.addColorStop(0.5, "#f7f0e2");
+  wash.addColorStop(1, "#f3ead8");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, width, height);
+  const glow = ctx.createRadialGradient(width / 2, 80, 40, width / 2, 200, 900);
+  glow.addColorStop(0, "rgba(196,163,90,0.18)");
+  glow.addColorStop(1, "rgba(196,163,90,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(14,42,74,0.045)";
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= width; x += 168) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= height; y += 168) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   ctx.strokeStyle = navy;
-  ctx.lineWidth = 22;
-  ctx.strokeRect(28, 28, canvas.width - 56, canvas.height - 56);
+  ctx.lineWidth = 28;
+  ctx.strokeRect(70, 70, width - 140, height - 140);
   ctx.strokeStyle = gold;
+  ctx.lineWidth = 7;
+  ctx.strokeRect(118, 118, width - 236, height - 236);
+  ctx.strokeStyle = "rgba(31,111,120,0.7)";
   ctx.lineWidth = 4;
-  ctx.strokeRect(52, 52, canvas.width - 104, canvas.height - 104);
-  ctx.strokeStyle = navy;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(68, 68, canvas.width - 136, canvas.height - 136);
-  cornerMarks(ctx, gold);
+  ctx.strokeRect(136, 136, width - 272, height - 272);
+  drawCertificateCorner(ctx, 98, 98, 1, 1);
+  drawCertificateCorner(ctx, width - 98, 98, -1, 1);
+  drawCertificateCorner(ctx, 98, height - 98, 1, -1);
+  drawCertificateCorner(ctx, width - 98, height - 98, -1, -1);
 
   ctx.textAlign = "center";
-  ctx.fillStyle = gold;
-  ctx.font = '700 22px "Source Sans 3", sans-serif';
-  ctx.fillText("D.U.H.S.S. THOOTHA", 900, 150);
+  ctx.textBaseline = "alphabetic";
+  drawCertificateEmblem(ctx, width / 2, 268, 78);
   ctx.fillStyle = navy;
-  ctx.font = '600 20px "Source Sans 3", sans-serif';
-  ctx.fillText("CLASS  7", 900, 188);
+  ctx.font = '700 78px Cinzel, "Liberation Serif", serif';
+  ctx.fillText("D.U.H.S.S. THOOTHA", width / 2, 430);
+  ctx.fillStyle = teal;
+  ctx.font = '600 36px Cinzel, "Liberation Serif", serif';
+  ctx.fillText("CLASS 7", width / 2, 490);
 
-  ctx.font = '700 78px "Source Sans 3", sans-serif';
-  ctx.fillText("Certificate", 900, 290);
-  rule(ctx, 900, 330, 280, gold);
+  const titleFill = ctx.createLinearGradient(0, 540, 0, 660);
+  titleFill.addColorStop(0, "#7a5a1e");
+  titleFill.addColorStop(0.42, "#d4b56a");
+  titleFill.addColorStop(0.52, "#fff4d4");
+  titleFill.addColorStop(0.7, "#b8923f");
+  titleFill.addColorStop(1, "#6a4c14");
+  ctx.fillStyle = titleFill;
+  ctx.font = '700 108px Cinzel, "Liberation Serif", serif';
+  ctx.fillText("ACHIEVEMENT CERTIFICATE", width / 2, 650);
+  drawCertificateDivider(ctx, width / 2, 710);
 
   ctx.fillStyle = "#5c6d82";
-  ctx.font = '400 28px "Source Sans 3", "Noto Sans Malayalam", sans-serif';
-  ctx.fillText("This is to certify that", 900, 400);
+  ctx.font = '400 42px "Source Sans 3", "Noto Sans Malayalam", sans-serif';
+  ctx.fillText("This certificate is proudly presented to", width / 2, 820);
 
-  ctx.fillStyle = navy;
-  ctx.font = '700 68px "Noto Sans Malayalam", "Source Sans 3", sans-serif';
-  const name = wrap(ctx, result.studentName, 1280).slice(0, 2);
-  name.forEach((line, i) => ctx.fillText(line, 900, 490 + i * 78));
-  const nameBottom = 500 + (name.length - 1) * 78;
+  const student = (result.studentName || "Student").trim();
+  const nameFace = /[^\u0000-\u024F\s.'-]/.test(student) ? '"Noto Sans Malayalam"' : '"Cormorant Garamond", Cinzel';
+  let nameSize = 150;
+  ctx.font = `700 ${nameSize}px ${nameFace}, serif`;
+  while (nameSize > 72 && ctx.measureText(student).width > 2100) {
+    nameSize -= 4;
+    ctx.font = `700 ${nameSize}px ${nameFace}, serif`;
+  }
+  const nameTop = 900;
+  const nameBaseline = nameTop + nameSize;
   ctx.strokeStyle = gold;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(520, nameBottom + 16);
-  ctx.lineTo(1280, nameBottom + 16);
+  ctx.moveTo(width / 2 - 620, nameTop);
+  ctx.lineTo(width / 2 + 620, nameTop);
+  ctx.moveTo(width / 2 - 620, nameBaseline + 28);
+  ctx.lineTo(width / 2 + 620, nameBaseline + 28);
   ctx.stroke();
+  ctx.fillStyle = purple;
+  ctx.fillText(student, width / 2, nameBaseline);
 
   ctx.fillStyle = ink;
-  ctx.font = '400 30px "Source Sans 3", sans-serif';
-  ctx.fillText("has completed the USS Daily Practice Test", 900, nameBottom + 80);
+  ctx.font = '400 42px "Source Sans 3", sans-serif';
+  ctx.fillText("For successfully completing the", width / 2, nameBaseline + 130);
   ctx.fillStyle = navy;
-  ctx.font = '600 32px "Source Sans 3", sans-serif';
-  ctx.fillText(`${result.title}`, 900, nameBottom + 132);
-  ctx.fillStyle = "#5c6d82";
-  ctx.font = '400 26px "Source Sans 3", sans-serif';
-  ctx.fillText(formatDay(result.examDate), 900, nameBottom + 176);
+  ctx.font = '700 64px Cinzel, "Liberation Serif", serif';
+  ctx.fillText("USS Daily Practice Test", width / 2, nameBaseline + 210);
+  ctx.fillStyle = teal;
+  ctx.font = '600 40px "Source Sans 3", sans-serif';
+  ctx.fillText(certificateDate(result.examDate), width / 2, nameBaseline + 280);
 
-  const cards = result.reveal
-    ? [
-        ["Total marks", `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`],
-        ["Percentage", `${trimMark(result.percentage)}%`],
-        ["Correct", `${result.correct} of ${result.total}`],
-      ]
-    : [
-        ["Total marks", `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`],
-        ["Percentage", `${trimMark(result.percentage)}%`],
-        ["Answer key", "Not published"],
-      ];
-  cards.forEach((card, i) => {
-    const x = 390 + i * 360;
-    const y = 980;
-    ctx.fillStyle = "#f3ead6";
-    ctx.fillRect(x, y, 300, 130);
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, 300, 130);
-    ctx.fillStyle = "#5c6d82";
-    ctx.font = '600 20px "Source Sans 3", sans-serif';
-    ctx.fillText(card[0], x + 150, y + 46);
-    ctx.fillStyle = navy;
-    ctx.font = '700 36px "Source Sans 3", sans-serif';
-    ctx.fillText(card[1], x + 150, y + 96);
-  });
-
-  if (!result.reveal) {
-    ctx.fillStyle = "#5c6d82";
-    ctx.font = '400 22px "Source Sans 3", "Noto Sans Malayalam", sans-serif';
-    ctx.fillText(
-      result.answersAt
-        ? `Answer key opens ${formatWhen(result.answersAt)} IST`
-        : "Answer key is not published yet",
-      900,
-      1160,
-    );
-  }
+  const panelY = 1780;
+  const panelW = 920;
+  const panelH = 430;
+  drawMarksPanel(
+    ctx,
+    width / 2 - panelW - 40,
+    panelY,
+    panelW,
+    panelH,
+    "TOTAL MARKS",
+    `${trimMark(result.marks)} / ${trimMark(result.maxMarks)}`,
+  );
+  drawPercentPanel(
+    ctx,
+    width / 2 + 40,
+    panelY,
+    panelW,
+    panelH,
+    `${trimMark(result.percentage)}%`,
+  );
 
   const bytes = await jpegOf(canvas);
   downloadBlob(new Blob([bytes as BlobPart], { type: "image/jpeg" }), `uss-certificate-${filePart(result.studentName)}.jpg`);
 }
 
-function trimMark(value: number) {
-  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+function certificateDate(isoDate: string) {
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return formatDay(isoDate);
+  const date = new Date(Date.UTC(y, m - 1, d, 6, 30));
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
 }
 
-function rule(ctx: CanvasRenderingContext2D, x: number, y: number, half: number, color: string) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
+function drawCertificateCorner(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number) {
+  ctx.strokeStyle = "#c4a35a";
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(x - half, y);
-  ctx.lineTo(x - 16, y);
-  ctx.moveTo(x + 16, y);
-  ctx.lineTo(x + half, y);
+  ctx.moveTo(x, y + dy * 110);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + dx * 110, y);
   ctx.stroke();
-  ctx.fillStyle = color;
+  ctx.strokeStyle = "#0e2a4a";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(x, y - 8);
-  ctx.lineTo(x + 8, y);
-  ctx.lineTo(x, y + 8);
-  ctx.lineTo(x - 8, y);
+  ctx.moveTo(x + dx * 18, y + dy * 86);
+  ctx.lineTo(x + dx * 18, y + dy * 18);
+  ctx.lineTo(x + dx * 86, y + dy * 18);
+  ctx.stroke();
+  const cx = x + dx * 18;
+  const cy = y + dy * 18;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 10);
+  ctx.lineTo(cx + 10, cy);
+  ctx.lineTo(cx, cy + 10);
+  ctx.lineTo(cx - 10, cy);
   ctx.closePath();
+  ctx.fillStyle = "#c4a35a";
   ctx.fill();
 }
 
-function cornerMarks(ctx: CanvasRenderingContext2D, color: string) {
-  const spots: [number, number, number, number][] = [
-    [96, 96, 1, 1],
-    [1704, 96, -1, 1],
-    [96, 1174, 1, -1],
-    [1704, 1174, -1, -1],
-  ];
-  ctx.strokeStyle = color;
+function drawCertificateEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "#0e2a4a";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 12, 0, Math.PI * 2);
+  ctx.strokeStyle = "#c4a35a";
   ctx.lineWidth = 3;
-  for (const [x, y, dx, dy] of spots) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + dy * 36);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x + dx * 36, y);
-    ctx.stroke();
+  ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i < 5; i += 1) {
+    const angle = -Math.PI / 2 + i * ((Math.PI * 2) / 5) * 2;
+    const px = cx + Math.cos(angle) * (r * 0.62);
+    const py = cy + Math.sin(angle) * (r * 0.62);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
   }
+  ctx.closePath();
+  ctx.fillStyle = "#c4a35a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.fillStyle = "#0e2a4a";
+  ctx.fill();
+}
+
+function drawCertificateDivider(ctx: CanvasRenderingContext2D, cx: number, y: number) {
+  ctx.strokeStyle = "#c4a35a";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx - 420, y);
+  ctx.lineTo(cx - 36, y);
+  ctx.moveTo(cx + 36, y);
+  ctx.lineTo(cx + 420, y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, y - 16);
+  ctx.lineTo(cx + 16, y);
+  ctx.lineTo(cx, y + 16);
+  ctx.lineTo(cx - 16, y);
+  ctx.closePath();
+  ctx.strokeStyle = "#0e2a4a";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "#1f6f78";
+  ctx.fill();
+}
+
+function certificatePanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 28);
+  const fill = ctx.createLinearGradient(x, y, x, y + h);
+  fill.addColorStop(0, "#fffdf8");
+  fill.addColorStop(1, "#f3ead6");
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#c4a35a";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(x + 10, y + 10, w - 20, h - 20, 20);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(14,42,74,0.18)";
+  ctx.stroke();
+}
+
+function drawMarksPanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  value: string,
+) {
+  certificatePanel(ctx, x, y, w, h);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#1f6f78";
+  ctx.font = '600 34px Cinzel, "Liberation Serif", serif';
+  ctx.fillText(label, x + w / 2, y + 130);
+  ctx.fillStyle = "#0e2a4a";
+  let size = 108;
+  ctx.font = `700 ${size}px Cinzel, "Liberation Serif", serif`;
+  while (size > 56 && ctx.measureText(value).width > w - 90) {
+    size -= 4;
+    ctx.font = `700 ${size}px Cinzel, "Liberation Serif", serif`;
+  }
+  ctx.fillText(value, x + w / 2, y + 280);
+}
+
+function drawPercentPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, value: string) {
+  certificatePanel(ctx, x, y, w, h);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#1f6f78";
+  ctx.font = '600 34px Cinzel, "Liberation Serif", serif';
+  ctx.fillText("PERCENTAGE", x + w / 2, y + 78);
+  const cx = x + w / 2;
+  const cy = y + 250;
+  const medal = ctx.createRadialGradient(cx - 30, cy - 36, 10, cx, cy, 130);
+  medal.addColorStop(0, "#fff8e4");
+  medal.addColorStop(0.4, "#f0d48a");
+  medal.addColorStop(0.75, "#c6a15b");
+  medal.addColorStop(1, "#8d6a2c");
+  ctx.beginPath();
+  ctx.arc(cx, cy, 128, 0, Math.PI * 2);
+  ctx.fillStyle = medal;
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#0e2a4a";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#f3e2b0";
+  ctx.stroke();
+  ctx.fillStyle = "#0e2a4a";
+  ctx.font = '700 72px Cinzel, "Liberation Serif", serif';
+  ctx.fillText(value, cx, cy + 26);
+}
+
+function trimMark(value: number) {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
 }
 
 function drawAnswers(result: AttemptResult): HTMLCanvasElement[] {
